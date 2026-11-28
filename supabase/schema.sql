@@ -141,7 +141,7 @@ create policy "shared schedules: admin delete" on public.shared_schedule_files
 
 -- Single administrator-managed Google Sheets source. Apps Script reads/writes using service_role.
 create table if not exists public.shared_schedule_source (
-  id integer primary key check (id = 1),
+  id integer primary key check (id between 1 and 2),
   source_url text not null,
   file_id text not null,
   refresh_requested_at timestamptz,
@@ -151,6 +151,9 @@ create table if not exists public.shared_schedule_source (
   updated_by uuid references auth.users(id) on delete set null,
   updated_at timestamptz not null default now()
 );
+-- Upgrade existing installs that originally allowed only source id 1.
+alter table public.shared_schedule_source drop constraint if exists shared_schedule_source_id_check;
+alter table public.shared_schedule_source add constraint shared_schedule_source_id_check check (id between 1 and 2);
 alter table public.shared_schedule_source enable row level security;
 grant select, insert, update, delete on public.shared_schedule_source to authenticated;
 drop policy if exists "schedule source: authenticated read" on public.shared_schedule_source;

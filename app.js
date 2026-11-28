@@ -68,7 +68,7 @@ const addDays=(ds,n)=>{const d=new Date(ds+'T12:00:00Z');d.setUTCDate(d.getUTCDa
 const daysIn=ym=>{const [y,m]=ym.split('-').map(Number);return new Date(Date.UTC(y,m,0)).getUTCDate()};
 const shiftYm=(ym,n)=>{const [y,m]=ym.split('-').map(Number);const d=new Date(Date.UTC(y,m-1+n,1));return d.getUTCFullYear()+'-'+pad(d.getUTCMonth()+1)};
 const monthName=ym=>{const [y,m]=ym.split('-').map(Number);const s=MONTHS[m-1];return s[0].toUpperCase()+s.slice(1)+' '+y};
-let monthPickerYear=0,monthPickerWheelAt=0,chartPickerYear=0,chartPickerWheelAt=0,chartMonth='';
+let monthPickerYear=0,monthPickerWheelAt=0,chartPickerYear=0,chartPickerWheelAt=0,chartMonth='',portraitWeekShift=0;
 function monthPickerYears(anchor=S.view){const base=anchor||todayStr().slice(0,7);return [...new Set([...Object.keys(S.files).map(k=>+k.slice(0,4)),+base.slice(0,4)])].filter(Number.isFinite).sort((a,b)=>a-b)}
 function monthPickerMarkup(year,selectedMonth,anchor=selectedMonth){
   const years=monthPickerYears(anchor),yi=years.indexOf(year),available=new Set(Object.keys(S.files));
@@ -78,6 +78,14 @@ function monthPickerMarkup(year,selectedMonth,anchor=selectedMonth){
 function renderMonthPicker(){const anchor=S.view||todayStr().slice(0,7);if(!monthPickerYear||!monthPickerYears(anchor).includes(monthPickerYear))monthPickerYear=+anchor.slice(0,4);$('monthPickerPop').innerHTML=monthPickerMarkup(monthPickerYear,S.view,anchor)}
 function renderChartMonthPicker(){const anchor=chartMonth||S.view||todayStr().slice(0,7);if(!chartPickerYear||!monthPickerYears(anchor).includes(chartPickerYear))chartPickerYear=+anchor.slice(0,4);$('chartMonthPop').innerHTML=monthPickerMarkup(chartPickerYear,chartMonth||S.view,anchor)}
 const todayStr=()=>{const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
+let clockWithSeconds=true;
+function updateLiveClock(){const el=$('liveClock');if(el)el.textContent=new Intl.DateTimeFormat('uk-UA',{timeZone:'Europe/Kyiv',hour:'2-digit',minute:'2-digit',...(clockWithSeconds?{second:'2-digit'}:{}),hour12:false}).format(new Date())}
+updateLiveClock();setInterval(updateLiveClock,1000);
+$('liveClock').addEventListener('click',()=>{clockWithSeconds=!clockWithSeconds;updateLiveClock()});
+let wakeLockEnabled=false,wakeLockSentinel=null;
+async function acquireScreenWakeLock(){if(!wakeLockEnabled||document.visibilityState!=='visible'||!('wakeLock'in navigator))return;try{wakeLockSentinel=await navigator.wakeLock.request('screen');wakeLockSentinel.addEventListener('release',()=>{wakeLockSentinel=null});}catch(_){wakeLockEnabled=false;$('wakeLockBtn').classList.remove('active');$('wakeLockBtn').setAttribute('aria-pressed','false');toast('Браузер не дозволив утримувати екран увімкненим.')}}
+$('wakeLockBtn').onclick=async()=>{if(wakeLockEnabled){wakeLockEnabled=false;if(wakeLockSentinel){const lock=wakeLockSentinel;wakeLockSentinel=null;await lock.release()}$('wakeLockBtn').classList.remove('active');$('wakeLockBtn').setAttribute('aria-pressed','false');return}if(!('wakeLock'in navigator)){toast('Цей браузер не підтримує режим утримання екрана.');return}wakeLockEnabled=true;$('wakeLockBtn').classList.add('active');$('wakeLockBtn').setAttribute('aria-pressed','true');await acquireScreenWakeLock()};
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&wakeLockEnabled&&!wakeLockSentinel)acquireScreenWakeLock()});
 
 /* demo data (invented names) */
 function demoData(){
@@ -318,13 +326,16 @@ function entryHTML(id,d,multi,hasOvertime=false){
 }
 function renderCal(){
   const ymv=S.view,first=ymv+'-01',last=ymv+'-'+pad(daysIn(ymv));
-  const start=addDays(first,-((dowOf(first)+6)%7)),end=addDays(last,(7-dowOf(last))%7);
-  const ids=shown(),multi=ids.length>1,hideOvertime=multi,st=CH(),td=todayStr(),keys=new Set(),otColor=colorFor('ot'),otTransparent=otColor==='transparent',otInk=otTransparent?'var(--fg)':overtimeInk(otColor);
+  const td=todayStr(),portraitDesktop=matchMedia('(min-width:761px) and (max-width:1150px) and (orientation:portrait)').matches;
+  let start=addDays(first,-((dowOf(first)+6)%7)),end=addDays(last,(7-dowOf(last))%7);
+  const todayMonday=addDays(td,-((dowOf(td)+6)%7)),portraitWeekBase=td.slice(0,7)===ymv?todayMonday:start,portraitWeekStart=addDays(portraitWeekBase,portraitWeekShift*7),portraitNextStart=addDays(portraitWeekStart,7);
+  if(portraitDesktop){start=portraitWeekStart;end=addDays(portraitWeekStart,13)}
+  const ids=shown(),multi=ids.length>1,hideOvertime=multi,st=CH(),keys=new Set(),otColor=colorFor('ot'),otTransparent=otColor==='transparent',otInk=otTransparent?'var(--fg)':overtimeInk(otColor);
   if(!ids.length){$('grid').classList.add('no-selection');$('grid').innerHTML='<div class="calendar-empty-state"><div class="empty-copy"><strong>Нікого не обрано.</strong><div class="empty-tip"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.4"/><path d="M2.8 19.5c.4-3.4 2.9-5.4 6.2-5.4s5.8 2 6.2 5.4M18.5 7.5v6M15.5 10.5h6"/></svg><span class="empty-desktop">Натисніть «+ Люди» у верхньому лівому куті.</span><span class="empty-mobile">Натисніть кнопку додавання людей унизу праворуч.</span></div></div></div>';renderLegend(keys);return}
   $('grid').classList.remove('no-selection');
   let h='',i=0;
   for(let d=start;d<=end;d=addDays(d,1),i++){
-    const dow=dowOf(d),we=dow===0||dow===6,out=d.slice(0,7)!==ymv,day=+d.slice(8);
+    const dow=dowOf(d),gridCol=dow===0?7:dow,we=dow===0||dow===6,out=d.slice(0,7)!==ymv,day=+d.slice(8);
     const n=isTrainingDay(d)?0:chTotal(st[d]);
     const hasFile=!!fileOf(d.slice(0,7));
     let body='';
@@ -333,7 +344,8 @@ function renderCal(){
     if(hasFile)ids.forEach(id=>{const p=personAt(id,d);if(p&&p.sh[d])keys.add(shiftKey(p.sh[d]));body+=entryHTML(id,d,multi,!!otHTML);if(id===S.main){body+=otHTML;otPlaced=true}});
     if(!otPlaced)body+=otHTML;
     const mo=out&&(day===1||i===0)?`<span class="mo">${MON3[+d.slice(5,7)-1]}</span>`:'';
-    h+=`<div class="cell${we?' we':''}${out?' out':''}${d===td?' today':''}"${out?` data-go="${d.slice(0,7)}"`:''}><div class="ch"><span class="dn">${day}</span>${mo}<span class="wd">${WD[dow]}</span>${payBadge(d)}${n?(()=>{const lv=chLevel(d,n),ic=lv.cls==='g'?'M2.5 8.5 6 12l7.5-8':lv.cls==='y'?'M3 8h10':'M3.5 3.5l9 9M12.5 3.5l-9 9';return `<span class="cc ${lv.cls||'r'}" title="Закрито чатів: ${n} · норма за день: ${fmtN(lv.norm)}">${n}<svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${ic}"/></svg></span>`})():''}</div><div class="cb">${body}</div></div>`;
+    const portraitRow=d>=portraitWeekStart&&d<addDays(portraitWeekStart,14)?(d>=portraitNextStart?2:1):0;
+    h+=`<div class="cell${we?' we':''}${out?' out':''}${d===td?' today':''}${portraitRow?' portrait-week':''}"${portraitDesktop&&portraitRow?` style="grid-column:${gridCol};grid-row:${portraitRow}"`:''}${out?` data-go="${d.slice(0,7)}"`:''}><div class="ch"><span class="dn">${day}</span>${mo}<span class="wd">${WD[dow]}</span>${payBadge(d)}${n?(()=>{const lv=chLevel(d,n),ic=lv.cls==='g'?'M2.5 8.5 6 12l7.5-8':lv.cls==='y'?'M3 8h10':'M3.5 3.5l9 9M12.5 3.5l-9 9';return `<span class="cc ${lv.cls||'r'}" title="Закрито чатів: ${n} · норма за день: ${fmtN(lv.norm)}">${n}<svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${ic}"/></svg></span>`})():''}</div><div class="cb">${body}</div></div>`;
   }
   $('grid').innerHTML=h;$('grid').dataset.n=ids.length;$('grid').dataset.weeks=Math.ceil((end-start+1)/7);
   renderLegend(keys);
@@ -501,57 +513,54 @@ function renderColors(){
 function pointColor(e){const r=$('colorPlane').getBoundingClientRect();draftSat=Math.round(Math.max(0,Math.min(1,(e.clientX-r.left)/r.width))*100);draftLight=Math.round((1-Math.max(0,Math.min(1,(e.clientY-r.top)/r.height)))*100);updateColorDraft()}
 function pointHue(e){const r=$('colorHueWheel').getBoundingClientRect();draftHue=(Math.round(Math.atan2(e.clientY-r.top-r.height/2,e.clientX-r.left-r.width/2)*180/Math.PI+90)+360)%360;updateColorDraft()}
 let armed='';
-let scheduleSource=null;
+let scheduleSources=[],scheduleSourcesError='';
 async function loadScheduleSource(){
-  if(!sb||!ME||ME.role!=='admin')return;
-  const {data,error}=await sb.from('shared_schedule_source').select('*').eq('id',1).maybeSingle();
-  if(error){scheduleSource={error:error.message};}
-  else scheduleSource=data||null;
-  renderScheduleSource();
+  if(!sb||!ME)return;
+  const {data,error}=await sb.from('shared_schedule_source').select('*').order('id');
+  scheduleSourcesError=error?error.message:'';scheduleSources=error?[]:(data||[]);
+  renderScheduleSource();if(!$('ov3').hidden)renderFiles();
 }
 function renderScheduleSource(){
   const admin=!!(ME&&ME.role==='admin');$('sourceManager').hidden=!admin;
   if(!admin)return;
-  const has=!!(scheduleSource&&!scheduleSource.error);
-  $('sourceUrl').value=has?scheduleSource.source_url:'';
-  $('sourceAdd').textContent=has?'Змінити':'Додати посилання';
-  $('sourceRefresh').hidden=!has;$('sourceDelete').hidden=!has;
   const st=$('sourceStatus');
-  if(scheduleSource&&scheduleSource.error){st.textContent='Не вдалося прочитати налаштування джерела: '+scheduleSource.error+' (перевірте shared_schedule_files.sql у Supabase)';return}
-  if(!has){st.textContent='Посилання ще не додано.';return}
-  const synced=scheduleSource.last_synced_at?'Остання синхронізація: '+new Date(scheduleSource.last_synced_at).toLocaleString():'Очікує першої синхронізації Apps Script.';
-  st.textContent=(scheduleSource.sync_error?'Помилка синхронізації: '+scheduleSource.sync_error+' · ':'')+synced;
+  if(scheduleSourcesError){$('sourceLinks').innerHTML='';st.textContent='Не вдалося прочитати налаштування джерел: '+scheduleSourcesError+' (перевірте shared_schedule_files.sql у Supabase)';return}
+  $('sourceLinks').innerHTML=scheduleSources.map(s=>{const has=!!s.file_id,draft=!!s.draft,synced=s.last_synced_at?'Остання синхронізація: '+new Date(s.last_synced_at).toLocaleString():'Очікує першої синхронізації Apps Script.',status=s.sync_error?'Помилка синхронізації: '+s.sync_error+' · '+synced:synced,linked=Object.values(S.files).find(f=>f.sourceFileId===s.file_id),sourceName=linked?.name||'Назва файлу з’явиться після синхронізації';return `<div class="source-row" data-source-row="${s.id}"><b class="source-label">${esc(sourceName)}</b><div class="source-entry"><button class="btn source-icon-btn" type="button" data-source-open="${s.id}" aria-label="Відкрити посилання в новій вкладці" title="Відкрити в новій вкладці"${has?'':' disabled'}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 5h6v6M19 5l-9 9"/><path d="M18 13v5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></button><input class="search" data-source-url="${s.id}" type="url" value="${esc(s.source_url||'')}" placeholder="https://docs.google.com/spreadsheets/d/…" aria-label="Посилання на таблицю ${s.id}"><button class="btn primary source-icon-btn" type="button" data-source-refresh="${s.id}" aria-label="Зберегти зміни й оновити зараз" title="Зберегти зміни й оновити зараз"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 9a7 7 0 0 1 11.8-2L20 12M4 12l2.6 5a7 7 0 0 0 11.8-2"/></svg></button><button class="btn source-icon-btn danger" type="button" data-source-delete="${s.id}" aria-label="${draft?'Скасувати':'Видалити посилання'}" title="${draft?'Скасувати':'Видалити посилання'}"${has||draft?'':' hidden'}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M5.5 7l1 13h11l1-13M9 7V4h6v3"/></svg></button>${scheduleSources.length<2&&s.id===1?'<button class="btn source-icon-btn source-add-row" data-source-add type="button" aria-label="Додати посилання" title="Додати посилання"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>':''}</div><div class="source-status">${esc(status)}</div></div>`}).join('');
+  st.textContent=scheduleSources.length?'':'Посилання ще не додано.';
 }
 function extractSheetId(url){try{const u=new URL(url);if(u.hostname.toLowerCase()!=='docs.google.com')return '';const p=u.pathname.split('/'),i=p.indexOf('d');return p[p.indexOf('spreadsheets')+1]==='d'&&p[i+1]?p[i+1]:u.searchParams.get('id')||''}catch(e){return ''}}
-async function saveScheduleSource(){
+async function saveScheduleSource(id){
   if(!ME||ME.role!=='admin')return;
-  const url=$('sourceUrl').value.trim(),fileId=extractSheetId(url);
+  const url=$('sourceLinks').querySelector(`[data-source-url="${id}"]`)?.value.trim()||'',fileId=extractSheetId(url),old=scheduleSources.find(s=>s.id===id);
   if(!fileId){toast('Вставте коректне посилання Google Таблиці.');return}
-  const row={id:1,source_url:url,file_id:fileId,refresh_requested_at:new Date().toISOString(),sync_error:null,updated_by:ME.id,updated_at:new Date().toISOString()};
+  if(scheduleSources.some(s=>s.id!==id&&s.file_id===fileId)){toast('Це посилання вже додано.');return}
+  const now=new Date().toISOString(),sameFile=old&&old.file_id===fileId,row={id,source_url:url,file_id:fileId,refresh_requested_at:now,last_modified:sameFile?old.last_modified:null,last_synced_at:sameFile?old.last_synced_at:null,sync_error:null,updated_by:ME.id,updated_at:now};
   const{error}=await sb.from('shared_schedule_source').upsert(row,{onConflict:'id'});
   if(error){toast('Не вдалося зберегти посилання: '+error.message+' (запустіть міграцію shared_schedule_files.sql)');return}
-  scheduleSource={...scheduleSource,...row};renderScheduleSource();toast('Посилання збережено. Apps Script синхронізує графік під час наступного запуску.');
+  scheduleSources=[...scheduleSources.filter(s=>s.id!==id),row].sort((a,b)=>a.id-b.id);renderScheduleSource();renderFiles();toast('Посилання збережено. Apps Script синхронізує графік під час наступного запуску.');
 }
-async function requestScheduleRefresh(){
-  if(!scheduleSource||!ME||ME.role!=='admin')return;
-  const now=new Date().toISOString(),{error}=await sb.from('shared_schedule_source').update({refresh_requested_at:now,sync_error:null,updated_by:ME.id,updated_at:now}).eq('id',1);
+async function requestScheduleRefresh(id){
+  const source=scheduleSources.find(s=>s.id===id);if(!source||!ME||ME.role!=='admin')return;
+  const now=new Date().toISOString(),{error}=await sb.from('shared_schedule_source').update({refresh_requested_at:now,sync_error:null,updated_by:ME.id,updated_at:now}).eq('id',id);
   if(error){toast('Не вдалося запросити оновлення: '+error.message);return}
-  scheduleSource.refresh_requested_at=now;scheduleSource.sync_error=null;renderScheduleSource();toast('Оновлення запитано. Apps Script перевірить файл під час наступного запуску.');
+  source.refresh_requested_at=now;source.sync_error=null;renderScheduleSource();toast('Оновлення запитано. Apps Script перевірить файл під час наступного запуску.');
 }
-async function deleteScheduleSource(){
-  if(!scheduleSource||!ME||ME.role!=='admin'||!confirm('Видалити посилання та завантажені з нього графіки?'))return;
-  const linked=await sb.from('shared_schedule_files').select('*').eq('source_file_id',scheduleSource.file_id);
+async function deleteScheduleSource(id){
+  const source=scheduleSources.find(s=>s.id===id);if(!source||!ME||ME.role!=='admin')return;
+  if(source.draft){scheduleSources=scheduleSources.filter(s=>s.id!==id);renderScheduleSource();return}
+  if(!confirm('Видалити це посилання? Синхронізовані графіки залишаться у файлах як останні збережені копії.'))return;
+  const linked=await sb.from('shared_schedule_files').select('*').eq('source_file_id',source.file_id);
   if(linked.error){toast('Не вдалося перевірити пов’язані графіки: '+linked.error.message);return}
-  const removed=(linked.data||[]).map(r=>({...r,hidden:true,deleted:true,updated_by:ME.id,updated_at:new Date().toISOString()}));
+  const removed=(linked.data||[]).map(r=>({...r,hidden:!!r.hidden,deleted:false,source_url:null,updated_by:ME.id,updated_at:new Date().toISOString()}));
   if(removed.length){const{error}=await sb.from('shared_schedule_files').upsert(removed,{onConflict:'month'});if(error){toast('Не вдалося видалити синхронізовані графіки: '+error.message);return}}
-  const{error}=await sb.from('shared_schedule_source').delete().eq('id',1);
+  const{error}=await sb.from('shared_schedule_source').delete().eq('id',id);
   if(error){toast('Не вдалося видалити посилання: '+error.message);return}
-  scheduleSource=null;await loadSharedSchedules();renderScheduleSource();toast('Посилання та синхронізовані графіки видалено.');
+  scheduleSources=scheduleSources.filter(s=>s.id!==id);await loadSharedSchedules();renderScheduleSource();renderFiles();toast('Посилання видалено. Останні синхронізовані графіки залишилися у файлах.');
 }
 function renderFiles(){
-  const current=todayStr().slice(0,7),ks=Object.keys(S.files).sort((a,b)=>a===current?-1:b===current?1:b.localeCompare(a)),admin=!!(ME&&ME.role==='admin');
+  const current=todayStr().slice(0,7),ks=Object.keys(S.files).sort((a,b)=>b.localeCompare(a)),admin=!!(ME&&ME.role==='admin'),autoMonths=new Set(scheduleSources.filter(s=>s.file_id).map(s=>ks.find(k=>S.files[k].sourceFileId===s.file_id)).filter(Boolean));
   $('fileActions').hidden=!admin;$('fAdd').hidden=!admin;
-  $('flist').innerHTML=S.demo||!ks.length?'<p class="empty-note" style="padding:16px">Ще немає графіків.</p>':ks.map(k=>{const f=S.files[k],shared=!!f.sharedVersion,isCurrent=k===current;return `<div class="fr${f.hidden?' off':''}${isCurrent?' current-file':''}"><div class="fi"><b>${monthName(k)}${isCurrent?' · Поточний місяць':' · Архів'}${shared?' · Спільний':''}</b><small title="${esc(f.name)}">${esc(f.name)} · ${f.data.people.length} людей · додано ${esc(f.loadedAt)}</small></div><button class="btn source-icon-btn" type="button" data-fview="${k}" aria-label="Відкрити графік" title="Відкрити"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM8 9h8M8 13h8M8 17h5"/></svg></button>${admin?`<button class="btn source-icon-btn" type="button" data-fhide="${k}" aria-label="${f.hidden?'Показати':'Сховати'} графік" title="${f.hidden?'Показати':'Сховати'}"><svg viewBox="0 0 24 24" aria-hidden="true">${f.hidden?'<path d="M3 12s3.2-6 9-6 9 6 9 6-3.2 6-9 6-9-6-9-6Z"/><circle cx="12" cy="12" r="2.5"/>':'<path d="m3 3 18 18M10.6 6.2A9.8 9.8 0 0 1 12 6c5.8 0 9 6 9 6a14 14 0 0 1-3.1 3.6M6.2 6.8C4.1 8.1 3 12 3 12s3.2 6 9 6c1 0 1.9-.2 2.7-.5"/>'}</svg></button><button class="btn source-icon-btn danger${armed===k?' armed':''}" type="button" data-fdel="${k}" aria-label="${armed===k?'Підтвердити видалення':'Видалити'}" title="${armed===k?'Підтвердити видалення':'Видалити'}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M5.5 7l1 13h11l1-13M9 7V4h6v3"/></svg></button>`:''}</div>`}).join('');
+  $('flist').innerHTML=S.demo||!ks.length?'<p class="empty-note" style="padding:16px">Ще немає графіків.</p>':ks.map(k=>{const f=S.files[k],shared=!!f.sharedVersion,isCurrent=k===current,wasAuto=!!f.sourceFileId,isAuto=autoMonths.has(k),status=isAuto?'Автооновлення':isCurrent?'Поточний':k<current?'Архів':'Наступний місяць',dateLabel=wasAuto?'Остання синхронізація':'додано',sharedLabel=shared&&!wasAuto?' · Спільний':'';return `<div class="fr${f.hidden?' off':''}${isCurrent?' current-file':''}"><div class="fi"><b>${monthName(k)} · ${status}${sharedLabel}</b><small title="${esc(f.name)}">${esc(f.name)} · ${f.data.people.length} людей · ${dateLabel} ${esc(f.loadedAt||'')}</small></div>${admin?`<button class="btn source-icon-btn" type="button" data-fhide="${k}" aria-label="${f.hidden?'Показати':'Сховати'} графік" title="${f.hidden?'Показати':'Сховати'}"><svg viewBox="0 0 24 24" aria-hidden="true">${f.hidden?'<path d="M3 12s3.2-6 9-6 9 6 9 6-3.2 6-9 6-9-6-9-6Z"/><circle cx="12" cy="12" r="2.5"/>':'<path d="m3 3 18 18M10.6 6.2A9.8 9.8 0 0 1 12 6c5.8 0 9 6 9 6a14 14 0 0 1-3.1 3.6M6.2 6.8C4.1 8.1 3 12 3 12s3.2 6 9 6c1 0 1.9-.2 2.7-.5"/>'}</svg></button><button class="btn source-icon-btn danger${armed===k?' armed':''}" type="button" data-fdel="${k}" aria-label="${armed===k?'Підтвердити видалення':'Видалити'}" title="${armed===k?'Підтвердити видалення':'Видалити'}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M5.5 7l1 13h11l1-13M9 7V4h6v3"/></svg></button>`:''}</div>`}).join('');
 }
 /* modals */
 const MODALS={ov:()=>{save();renderAll()},ov2:()=>save(),ov3:()=>{armed=''},ov4:()=>save()};
@@ -599,7 +608,7 @@ $('chips').addEventListener('click',e=>{
 });
 
 /* calendar nav */
-function go(ym){S.view=ym;save();renderAll()}
+function go(ym){S.view=ym;portraitWeekShift=0;save();renderAll()}
 $('prevM').onclick=()=>go(shiftYm(S.view,-1));
 $('nextM').onclick=()=>go(shiftYm(S.view,1));
 $('monthTitle').onclick=()=>{const pop=$('monthPickerPop'),open=pop.hidden;if(open){monthPickerYear=+S.view.slice(0,4);renderMonthPicker()}pop.hidden=!open;$('monthTitle').setAttribute('aria-expanded',String(open))};
@@ -610,7 +619,14 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'){$('monthPickerPop')
 $('overviewTable').addEventListener('dblclick',async e=>{const target=e.target.closest('tr[data-overview-person] .overview-copy-name');if(!target)return;const name=target.textContent.trim();if(!name)return;target.classList.remove('copy-feedback');void target.offsetWidth;target.classList.add('copy-feedback');try{if(navigator.clipboard?.writeText)await navigator.clipboard.writeText(name);else{const input=document.createElement('textarea');input.value=name;input.style.position='fixed';input.style.opacity='0';document.body.append(input);input.select();if(!document.execCommand('copy'))throw new Error('copy failed');input.remove()}toast('ПІБ скопійовано')}catch(_){toast('Не вдалося скопіювати ПІБ')}});
 $('todayBtn').onclick=()=>go(todayStr().slice(0,7));
 $('grid').addEventListener('click',e=>{const c=e.target.closest('[data-go]');if(c)go(c.dataset.go)});
-$('grid').addEventListener('wheel',e=>{if(Math.abs(e.deltaY)<25)return;e.preventDefault();const now=Date.now();if($('grid')._monthWheelAt&&now-$('grid')._monthWheelAt<450)return;$('grid')._monthWheelAt=now;go(shiftYm(S.view,e.deltaY>0?1:-1))},{passive:false});
+$('grid').addEventListener('wheel',e=>{
+  const portrait=matchMedia('(min-width:761px) and (max-width:1150px) and (orientation:portrait)').matches;
+  if(Math.abs(e.deltaY)<25)return;
+  e.preventDefault();
+  const now=Date.now();
+  if(portrait){if($('grid')._weekWheelAt&&now-$('grid')._weekWheelAt<400)return;$('grid')._weekWheelAt=now;portraitWeekShift+=e.deltaY>0?1:-1;renderCal();return}
+  if($('grid')._monthWheelAt&&now-$('grid')._monthWheelAt<450)return;$('grid')._monthWheelAt=now;go(shiftYm(S.view,e.deltaY>0?1:-1));
+},{passive:false});
 $('note').addEventListener('click',e=>{
   if(e.target.closest('[data-addfile]')){if(ME&&ME.role==='admin')document.getElementById('fileInp').click();else toast('\u0414\u043e\u0434\u0430\u0432\u0430\u0442\u0438\u0020\u0433\u0440\u0430\u0444\u0456\u043a\u0438\u0020\u043c\u043e\u0436\u0443\u0442\u044c\u0020\u043b\u0438\u0448\u0435\u0020\u0430\u0434\u043c\u0456\u043d\u0456\u0441\u0442\u0440\u0430\u0442\u043e\u0440\u0438\u002e')};
   const s=e.target.closest('[data-show]');if(s){S.files[s.dataset.show].hidden=false;saveMeta();renderAll()}
@@ -690,7 +706,13 @@ $('otList').addEventListener('click',e=>{
 
 /* files */
 $('filesBtn').onclick=()=>{renderFiles();openM('ov3');if(ME&&ME.role==='admin')loadScheduleSource()};
-$('sourceOpen').onclick=()=>{const raw=$('sourceUrl').value.trim();let url;try{url=new URL(raw)}catch(e){toast('Вставте коректне посилання Google Таблиці.');return}if(url.protocol!=='https:'||url.hostname.toLowerCase()!=='docs.google.com'){toast('Вставте коректне посилання Google Таблиці.');return}window.open(url.href,'_blank','noopener,noreferrer')};$('sourceAdd').onclick=saveScheduleSource;$('sourceRefresh').onclick=requestScheduleRefresh;$('sourceDelete').onclick=deleteScheduleSource;
+$('sourceLinks').addEventListener('click',async e=>{
+  if(e.target.closest('[data-source-add]')){if(scheduleSources.length<2){const id=[1,2].find(n=>!scheduleSources.some(s=>s.id===n));if(id){scheduleSources.push({id,draft:true});renderScheduleSource()}}return}
+  const open=e.target.closest('[data-source-open]');if(open){const id=+open.dataset.sourceOpen,raw=$('sourceLinks').querySelector(`[data-source-url="${id}"]`)?.value.trim()||'';let url;try{url=new URL(raw)}catch(_){toast('Вставте коректне посилання Google Таблиці.');return}if(url.protocol!=='https:'||url.hostname.toLowerCase()!=='docs.google.com'){toast('Вставте коректне посилання Google Таблиці.');return}window.open(url.href,'_blank','noopener,noreferrer');return}
+  const save=e.target.closest('[data-source-save]');if(save){saveScheduleSource(+save.dataset.sourceSave);return}
+  const refresh=e.target.closest('[data-source-refresh]');if(refresh){const id=+refresh.dataset.sourceRefresh,old=scheduleSources.find(s=>s.id===id),input=$('sourceLinks').querySelector(`[data-source-url="${id}"]`),value=input?.value.trim()||'';if(value&&value!==old?.source_url){await saveScheduleSource(id);if(scheduleSources.find(s=>s.id===id)?.source_url!==value)return}requestScheduleRefresh(id);return}
+  const del=e.target.closest('[data-source-delete]');if(del)deleteScheduleSource(+del.dataset.sourceDelete);
+});
 $('fAdd').onclick=()=>{if(ME&&ME.role==='admin')$('fileInp').click()};
 $('fileInp').onchange=e=>{if(ME&&ME.role==='admin')[...e.target.files].forEach(readFile);e.target.value=''};
 $('flist').addEventListener('click',async e=>{
@@ -814,9 +836,9 @@ async function loadSharedSchedules(){
   if(!changed)return;
   if(Object.keys(S.files).length){S.demo=false;if(!S.files[S.view])S.view=Object.keys(S.files).sort().pop();cleanSel()}
   else initDemo();
-  _sm();renderAll();
+  _sm();renderAll();if(!$('ov3').hidden)renderFiles();
 }
-let sharedRefreshTimer=0;async function refreshSharedSchedules(){if(!ME)return;await loadSharedSchedules();if(!$('ov3').hidden){renderFiles();if(ME.role==='admin')await loadScheduleSource()}}
+let sharedRefreshTimer=0;async function refreshSharedSchedules(){if(!ME)return;await loadSharedSchedules();await loadScheduleSource();if(!$('ov3').hidden)renderFiles()}
 function applyCloud(d){clearLocal();lsSet(LS,d.meta);Object.keys(d.files||{}).forEach(k=>lsSet(LF+k,d.files[k]));S=freshS();load();$('rate').value=S.rate!=null?S.rate:(S.demo?140:'');$('rank').value=S.rank;renderAll()}
 const gMsg=t=>$('gMsg').textContent=t;
 const setAppLoading=on=>{$('webLoading').hidden=!on;$('mobileLoading').hidden=!on;$('topLoadingActions').hidden=!on;$('topMailSlot').hidden=!on};
@@ -890,17 +912,17 @@ async function renderAdm(){
   $('exceptionToggle').hidden=!IS_MAIN_ADMIN;
   $('adminAccessTools').hidden=!IS_MAIN_ADMIN||!ADMIN_EXCEPTIONS_OPEN;
   $('exceptionToggle').textContent=ADMIN_EXCEPTIONS_OPEN?'Закрити винятки':'Керувати винятками для пошти';
-  $('exceptionRows').innerHTML=IS_MAIN_ADMIN?(controls.exceptions||[]).map(x=>`<div class="admin-access-row"><span>${esc(x.email)}</span><button class="btn ghost sm" type="button" data-exception-remove="${esc(x.email)}">Видалити виняток</button></div>`).join('')||'<small class="hint">Винятків поки немає.</small>':'';
+  $('exceptionRows').innerHTML=IS_MAIN_ADMIN?(controls.exceptions||[]).map(x=>`<div class="admin-access-row"><span>${esc(x.email)}</span><button class="btn source-icon-btn danger" type="button" data-exception-remove="${esc(x.email)}" aria-label="Видалити виняток" title="Видалити виняток"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M5.5 7l1 13h11l1-13M9 7V4h6v3"/></svg></button></div>`).join('')||'<small class="hint">Винятків поки немає.</small>':'';
   const warning=!controls?'<p class="empty-note">Не вдалося завантажити керування доступом. Перевірте міграцію admin_access.sql і розгортання Edge Function admin-management.</p>':'';
   const mainUsers=[],admins=[],regularUsers=[];
   data.forEach(u=>{const primary=MAIN_ADMIN_EMAILS.includes(String(u.email||'').toLowerCase());if(primary)mainUsers.push(u);else if(u.role==='admin')admins.push(u);else regularUsers.push(u)});
   const row=u=>{
     const email=String(u.email||''),primary=MAIN_ADMIN_EMAILS.includes(email.toLowerCase()),isAdmin=u.role==='admin';
     const badge=primary?'Головний адміністратор':isAdmin?'Адміністратор':'Користувач';
-    const roleAction=IS_MAIN_ADMIN&&!primary?`<button class="btn sm" type="button" data-admin-action="${isAdmin?'revoke':'grant'}" data-uid="${u.id}">${isAdmin?'Забрати адміна':'Надати адміна'}</button>`:'';
+    const roleAction=IS_MAIN_ADMIN&&!primary?`<button class="btn source-icon-btn" type="button" data-admin-action="${isAdmin?'revoke':'grant'}" data-uid="${u.id}" aria-label="${isAdmin?'Забрати права адміністратора':'Надати права адміністратора'}" title="${isAdmin?'Забрати права адміністратора':'Надати права адміністратора'}"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.4-4 2.8-6 6.5-6 2 0 3.5.6 4.7 1.8M19 8v8M15 12h8"/></svg></button>`:'';
     const freeTime=`<label><input type="checkbox" data-ft-user="${u.id}" ${isAdmin||u.can_free_time?'checked':''} ${isAdmin?'disabled':''}> Вільний час</label>`;
     const canDelete=!primary&&u.id!==ME.id&&(!isAdmin||IS_MAIN_ADMIN);
-    const remove=canDelete?`<button class="btn ghost sm danger" type="button" data-admin-action="delete" data-uid="${u.id}">Видалити профіль</button>`:'';
+    const remove=canDelete?`<button class="btn source-icon-btn danger" type="button" data-admin-action="delete" data-uid="${u.id}" aria-label="Видалити профіль" title="Видалити профіль"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M5.5 7l1 13h11l1-13M9 7V4h6v3"/></svg></button>`:'';
     return `<div class="admin-user-row"><span class="admin-user-label">${esc(email)} <small class="sub2">${badge}</small></span><div class="admin-user-actions">${freeTime}${roleAction}${remove}</div></div>`;
   };
   const section=(title,items)=>`<section class="admin-section"><h4>${title}<span>${items.length}</span></h4>${items.map(row).join('')}</section>`;
@@ -1035,15 +1057,10 @@ function applyDesktopModules(){
   layout.classList.toggle('module-hide-ot',!desktopModules.ot);
   layout.classList.toggle('module-hide-pay',!desktopModules.pay);
   document.querySelectorAll('[data-module-toggle]').forEach(input=>input.checked=desktopModules[input.dataset.moduleToggle]!==false);
-  const left=$('moduleShortcutsLeft'),right=$('moduleShortcutsRight');
-  left.hidden=desktopModules.today&&desktopModules.chats;right.hidden=desktopModules.ot&&desktopModules.pay;
-  left.querySelectorAll('[data-open-module]').forEach(button=>button.hidden=desktopModules[button.dataset.openModule]!==false);
-  right.querySelectorAll('[data-open-module]').forEach(button=>button.hidden=desktopModules[button.dataset.openModule]!==false);
 }
 applyDesktopModules();
 $('moduleMenuBtn').addEventListener('click',()=>{const menu=$('moduleMenu'),open=menu.hidden;menu.hidden=!open;$('moduleMenuBtn').setAttribute('aria-expanded',String(open))});
 $('moduleMenu').addEventListener('change',e=>{const input=e.target.closest('[data-module-toggle]');if(!input)return;desktopModules[input.dataset.moduleToggle]=input.checked;try{localStorage.setItem(DESKTOP_MODULES_KEY,JSON.stringify(desktopModules))}catch{}applyDesktopModules()});
-document.querySelectorAll('[data-open-module]').forEach(button=>button.addEventListener('click',()=>{const target={today:'todayCard',chats:'chatsCard',ot:'otCard',pay:'payCard'}[button.dataset.openModule];document.querySelector(`#${target} [data-zoom]`)?.click()}));
 document.addEventListener('click',e=>{if(!e.target.closest('#moduleMenuWrap')){$('moduleMenu').hidden=true;$('moduleMenuBtn').setAttribute('aria-expanded','false')}});
 
 $('rate').value=S.rate!=null?S.rate:(S.demo?140:'');
@@ -1077,7 +1094,7 @@ renderAll();initAuth();
 
   /* free-time tab only with access */
   const ftb=$('ftOpen'),ftt=$('mFtTab');
-  const syncFt=()=>{ftt.hidden=false;ftt.classList.toggle('ft-locked',ftb.hidden);ftt.setAttribute('aria-disabled',String(ftb.hidden));ftt.setAttribute('aria-label',ftb.hidden?'Вільний час недоступний — зверніться до адміністратора':'Вільний час')};
+  const syncFt=()=>{ftt.hidden=ftb.hidden;ftt.setAttribute('aria-disabled',String(ftb.hidden));ftt.setAttribute('aria-label','Вільний час')};
   new MutationObserver(syncFt).observe(ftb,{attributes:true,attributeFilter:['hidden']});syncFt();
 
   /* swipe the calendar up/down to change month */
@@ -1106,6 +1123,7 @@ renderAll();initAuth();
     sh.hidden=false;
   }
   $('mSet').onclick=sheetOpen;
+  $('downloadWidget').onclick=()=>toast('APK завантажується. Після завантаження відкрийте файл зі сповіщення або папки «Завантаження», щоб встановити віджет.');
   $('settingsContact').onclick=()=>{$('ovS').hidden=true;$('contactOverlay').hidden=false};
   $('themeOpen').onclick=()=>{renderThemeOptions();$('themeOverlay').hidden=false};
   $('themeClose').onclick=()=>$('themeOverlay').hidden=true;

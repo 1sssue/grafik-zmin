@@ -11,10 +11,13 @@ function setupSync() {
 }
 
 function syncSchedule() {
-  const cfg = getConfig_();
-  const rows = api_('GET', SOURCE_TABLE + '?id=eq.1&select=*');
-  if (!rows.length) return;
-  const source = rows[0];
+  getConfig_();
+  const rows = api_('GET', SOURCE_TABLE + '?select=*&order=id.asc');
+  rows.forEach(syncScheduleSource_);
+}
+
+function syncScheduleSource_(source) {
+  if (!source || !source.file_id) return;
   const file = DriveApp.getFileById(source.file_id);
   const modified = file.getLastUpdated();
   const modifiedIso = modified.toISOString();
@@ -59,15 +62,15 @@ function syncSchedule() {
     }));
     if (missing.length) api_('POST', SCHEDULE_TABLE + '?on_conflict=month', missing, 'resolution=merge-duplicates');
 
-    api_('PATCH', SOURCE_TABLE + '?id=eq.1', {
+    api_('PATCH', SOURCE_TABLE + '?id=eq.' + encodeURIComponent(source.id), {
       last_modified: modifiedIso,
       last_synced_at: new Date().toISOString(),
       sync_error: null,
       updated_at: new Date().toISOString()
     });
   } catch (err) {
-    api_('PATCH', SOURCE_TABLE + '?id=eq.1', { sync_error: String(err.message || err).slice(0, 1000), updated_at: new Date().toISOString() });
-    throw err;
+    api_('PATCH', SOURCE_TABLE + '?id=eq.' + encodeURIComponent(source.id), { sync_error: String(err.message || err).slice(0, 1000), updated_at: new Date().toISOString() });
+    Logger.log('Source %s sync failed: %s', source.id, err.message || err);
   }
 }
 
