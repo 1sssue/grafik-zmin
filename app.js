@@ -56,6 +56,12 @@ const MONTHS=['січень','лютий','березень','квітень','�
 const MON3=['січ','лют','бер','кві','тра','чер','лип','сер','вер','жов','лис','гру'];
 const WD=['НД','ПН','ВТ','СР','ЧТ','ПТ','СБ'];
 const RANKS=[{id:'intern',label:'Стажер',pct:0},{id:'spec',label:'Фахівець',pct:10},{id:'spec2',label:'Фахівець 2 розряд',pct:22},{id:'spec3',label:'Фахівець 3 розряд',pct:35}];
+const validPayMonth=ym=>/^\d{4}-(0[1-9]|1[0-2])$/.test(ym||'');
+function monthPayValue(map,ym,fallback){if(Object.prototype.hasOwnProperty.call(map||{},ym))return map[ym];const prev=Object.keys(map||{}).filter(k=>validPayMonth(k)&&k<ym).sort().pop();return prev?map[prev]:fallback}
+function currentPayRate(ym=S.view){return Number(monthPayValue(S.rateByMonth,ym,S.demo?140:96))}
+function currentPayRank(ym=S.view){const rank=monthPayValue(S.rankByMonth,ym,S.demo?'spec':'intern');return RANKS.some(r=>r.id===rank)?rank:'intern'}
+function syncMonthPayInputs(){S.rate=currentPayRate();S.rank=currentPayRank();if($('rate'))$('rate').value=S.rate;$('rank').value=S.rank}
+function initializeMonthPaySettings(){const anchor=S.view||Object.keys(S.files).sort().pop()||todayStr().slice(0,7);if(!Object.keys(S.rateByMonth).length&&S.rate!=null&&Number.isFinite(Number(S.rate)))S.rateByMonth[anchor]=Number(S.rate);if(!Object.keys(S.rankByMonth).length&&RANKS.some(r=>r.id===S.rank))S.rankByMonth[anchor]=S.rank;syncMonthPayInputs();saveMeta()}
 const OVERTIME_RANK_PCT={intern:0,spec:0,spec2:12,spec3:25};
 const OVERTIME_RANK_START='2026-11';
 const CURS={UAH:['грн','Гривня (грн)'],USD:['$','Долар США ($)'],EUR:['€','Євро (€)'],PLN:['zł','Злотий (zł)'],GBP:['£','Фунт стерлінгів (£)']};
@@ -78,13 +84,19 @@ function monthPickerMarkup(year,selectedMonth,anchor=selectedMonth){
 function renderMonthPicker(){const anchor=S.view||todayStr().slice(0,7);if(!monthPickerYear||!monthPickerYears(anchor).includes(monthPickerYear))monthPickerYear=+anchor.slice(0,4);$('monthPickerPop').innerHTML=monthPickerMarkup(monthPickerYear,S.view,anchor)}
 function renderChartMonthPicker(){const anchor=chartMonth||S.view||todayStr().slice(0,7);if(!chartPickerYear||!monthPickerYears(anchor).includes(chartPickerYear))chartPickerYear=+anchor.slice(0,4);$('chartMonthPop').innerHTML=monthPickerMarkup(chartPickerYear,chartMonth||S.view,anchor)}
 const todayStr=()=>{const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
-let clockWithSeconds=true;
-function updateLiveClock(){const el=$('liveClock');if(el)el.textContent=new Intl.DateTimeFormat('uk-UA',{timeZone:'Europe/Kyiv',hour:'2-digit',minute:'2-digit',...(clockWithSeconds?{second:'2-digit'}:{}),hour12:false}).format(new Date())}
+function clockText(){return new Intl.DateTimeFormat('uk-UA',{timeZone:'Europe/Kyiv',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}).format(new Date())}
+function updateLiveClock(){const el=$('liveClock');if(el)el.textContent=clockText();const big=$('idleClockDigits');if(big)big.textContent=clockText()}
 updateLiveClock();setInterval(updateLiveClock,1000);
-$('liveClock').addEventListener('click',()=>{clockWithSeconds=!clockWithSeconds;updateLiveClock()});
+const idleClockOverlay=$('idleClockOverlay');document.body.appendChild(idleClockOverlay);
+$('liveClock').addEventListener('click',e=>{e.preventDefault();e.stopPropagation();const overlay=$('idleClockOverlay'),open=overlay.hidden;overlay.hidden=!open;overlay.classList.toggle('is-open',open);overlay.style.cssText=open?'position:fixed;inset:0;z-index:2147483647;display:grid;place-items:center;':'display:none;';updateLiveClock()});
+$('idleClockOverlay').addEventListener('click',e=>{if(e.target===$('idleClockOverlay')){e.currentTarget.hidden=true;e.currentTarget.classList.remove('is-open');e.currentTarget.style.display='none'}});
+const WAKE_LOCK_PREF_KEY='shifts.keepScreenAwake.v1';
 let wakeLockEnabled=false,wakeLockSentinel=null;
-async function acquireScreenWakeLock(){if(!wakeLockEnabled||document.visibilityState!=='visible'||!('wakeLock'in navigator))return;try{wakeLockSentinel=await navigator.wakeLock.request('screen');wakeLockSentinel.addEventListener('release',()=>{wakeLockSentinel=null});}catch(_){wakeLockEnabled=false;$('wakeLockBtn').classList.remove('active');$('wakeLockBtn').setAttribute('aria-pressed','false');toast('Браузер не дозволив утримувати екран увімкненим.')}}
-$('wakeLockBtn').onclick=async()=>{if(wakeLockEnabled){wakeLockEnabled=false;if(wakeLockSentinel){const lock=wakeLockSentinel;wakeLockSentinel=null;await lock.release()}$('wakeLockBtn').classList.remove('active');$('wakeLockBtn').setAttribute('aria-pressed','false');return}if(!('wakeLock'in navigator)){toast('Цей браузер не підтримує режим утримання екрана.');return}wakeLockEnabled=true;$('wakeLockBtn').classList.add('active');$('wakeLockBtn').setAttribute('aria-pressed','true');await acquireScreenWakeLock()};
+try{wakeLockEnabled=localStorage.getItem(WAKE_LOCK_PREF_KEY)==='true'}catch{}
+function syncWakeLockButton(){const b=$('wakeLockBtn');b.classList.toggle('active',wakeLockEnabled);b.setAttribute('aria-pressed',String(wakeLockEnabled))}
+syncWakeLockButton();
+async function acquireScreenWakeLock(){if(!wakeLockEnabled||document.visibilityState!=='visible'||!('wakeLock'in navigator))return;try{wakeLockSentinel=await navigator.wakeLock.request('screen');wakeLockSentinel.addEventListener('release',()=>{wakeLockSentinel=null});}catch(_){wakeLockEnabled=false;try{localStorage.setItem(WAKE_LOCK_PREF_KEY,'false')}catch{}syncWakeLockButton();toast('Браузер не дозволив утримувати екран увімкненим.')}}
+$('wakeLockBtn').onclick=async()=>{if(wakeLockEnabled){wakeLockEnabled=false;try{localStorage.setItem(WAKE_LOCK_PREF_KEY,'false')}catch{}if(wakeLockSentinel){const lock=wakeLockSentinel;wakeLockSentinel=null;await lock.release()}syncWakeLockButton();return}if(!('wakeLock'in navigator)){toast('Цей браузер не підтримує режим утримання екрана.');return}wakeLockEnabled=true;try{localStorage.setItem(WAKE_LOCK_PREF_KEY,'true')}catch{}syncWakeLockButton();await acquireScreenWakeLock()};
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&wakeLockEnabled&&!wakeLockSentinel)acquireScreenWakeLock()});
 
 /* demo data (invented names) */
@@ -107,18 +119,18 @@ function demoData(){
 }
 
 /* state */
-let S={files:{},demo:true,demoF:null,demoChats:{},view:'',main:'',sel:[],chats:{},ot:{},rate:null,rank:'spec',cur:'UAH',colors:{},ft:{},qb:{}};
+let S={files:{},demo:true,demoF:null,demoChats:{},view:'',main:'',sel:[],chats:{},ot:{},rate:null,rank:'spec',rateByMonth:{},rankByMonth:{},cur:'UAH',colors:{},ft:{},qb:{}};
 function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}}
 function saveMeta(){
   const fm={};Object.keys(S.files).forEach(k=>{const f=S.files[k];fm[k]={name:f.name,loadedAt:f.loadedAt,hidden:f.hidden,sharedVersion:f.sharedVersion,sourceUrl:f.sourceUrl,sourceFileId:f.sourceFileId}});
-  if(!lsSet(LS,{files:fm,main:S.main,sel:S.sel,chats:S.chats,ot:S.ot,rate:S.rate,rank:S.rank,cur:S.cur,colors:S.colors,view:S.view,ft:S.ft,qb:S.qb}))toast('Не вдалося зберегти зміни в браузері (сховище переповнене).');
+  if(!lsSet(LS,{files:fm,main:S.main,sel:S.sel,chats:S.chats,ot:S.ot,rate:S.rate,rank:S.rank,rateByMonth:S.rateByMonth,rankByMonth:S.rankByMonth,cur:S.cur,colors:S.colors,view:S.view,ft:S.ft,qb:S.qb}))toast('Не вдалося зберегти зміни в браузері (сховище переповнене).');
 }
 function saveFile(k){if(!lsSet(LF+k,S.files[k].data))toast('Файл завеликий для збереження в браузері: після оновлення сторінки його треба буде додати знову.')}
 function index(f){const people=f.data.people||[];if(!people.some(p=>p.isLeader)){const group1=people.findIndex(p=>/^група\s*1\b/i.test(p.group||''));if(group1>0)people.slice(0,group1).filter(p=>/^(без групи|керівники груп)$/i.test(p.group||'')).forEach(p=>{p.isLeader=true;p.group='Керівники груп'})}f.map=new Map(people.map(p=>[p.id,p]));return f}
 function load(){
   let m=null;try{m=JSON.parse(localStorage.getItem(LS)||'null')}catch(e){}
   if(m){
-    S.main=m.main||'';S.sel=m.sel||[];S.chats=m.chats||{};S.ot=m.ot||{};S.rate=m.rate??null;S.rank=m.rank||'spec';S.cur=m.cur||'UAH';S.colors=m.colors||{};S.view=m.view||'';S.ft=m.ft||{};S.qb=m.qb||{};
+    S.main=m.main||'';S.sel=m.sel||[];S.chats=m.chats||{};S.ot=m.ot||{};S.rate=m.rate??null;S.rank=m.rank||'spec';S.rateByMonth=m.rateByMonth&&typeof m.rateByMonth==='object'?m.rateByMonth:{};S.rankByMonth=m.rankByMonth&&typeof m.rankByMonth==='object'?m.rankByMonth:{};S.cur=m.cur||'UAH';S.colors=m.colors||{};S.view=m.view||'';S.ft=m.ft||{};S.qb=m.qb||{};
     Object.keys(m.files||{}).forEach(k=>{try{const d=JSON.parse(localStorage.getItem(LF+k)||'null');if(d)S.files[k]=index({...m.files[k],data:d})}catch(e){}});
   }else{
     try{const o=JSON.parse(localStorage.getItem('shifts.v1')||'null');if(o&&o.data){const k=o.data.dates[0].slice(0,7);S.files[k]=index({name:o.fileName,loadedAt:o.loadedAt,hidden:false,data:o.data});S.sel=o.sel||[];S.colors=o.colors||{}}}catch(e){}
@@ -161,6 +173,8 @@ function contrastInk(color){
 const overtimeInk=contrastInk;
 const keyLabel=k=>k==='ot'?'Переробка':k[0]==='s'?k.slice(2):({off:'Вихідний',vac:'Відпустка',sick:'Лікарняний',other:'Інше'})[k.slice(2)];
 const tagCls=t=>{const x=(t||'').toLowerCase();return x==='чат'?'chat':x==='чат-ніч'?'night':x==='проблеми'?'prob':x.startsWith('пошта')?'mail':''};
+const tagShort=t=>({проблеми:'Пробл',sorryprogram:'Sorry'})[String(t||'').trim().toLowerCase()]||'';
+function shiftTagHTML(value){const full=String(value||''),shortLabel=tagShort(full);return `<span class="tag ${tagCls(full)}${shortLabel?' shortenable':''}" title="${esc(full)}">${shortLabel?`<span class="tag-full">${esc(full)}</span><span class="tag-short">${esc(shortLabel)}</span>`:esc(full)}</span>`}
 function allKeys(){
   const cnt={};const fs=S.demo?[S.demoF]:Object.values(S.files).filter(f=>!f.hidden);
   fs.forEach(f=>f.data.people.forEach(p=>Object.values(p.sh).forEach(c=>{const k=shiftKey(c);cnt[k]=(cnt[k]||0)+1})));
@@ -175,15 +189,16 @@ function allKeys(){
 }
 
 /* money / rate */
-const rate=()=>S.rate!=null?S.rate:(S.demo?140:0);
-const rankPct=()=>(RANKS.find(r=>r.id===S.rank)||RANKS[1]).pct;
-const overtimeRankPct=ym=>ym&&ym<OVERTIME_RANK_START?0:(OVERTIME_RANK_PCT[S.rank]||0);
+const rate=()=>currentPayRate();
+const rankPct=()=>(RANKS.find(r=>r.id===currentPayRank())||RANKS[0]).pct;
+const overtimeRankPct=ym=>ym&&ym<OVERTIME_RANK_START?0:(OVERTIME_RANK_PCT[currentPayRank(ym)]||0);
 const money=v=>Math.round(v).toLocaleString('uk-UA',{minimumFractionDigits:0,maximumFractionDigits:0})+' '+CURS[S.cur][0];
 const fmtH=h=>(Math.round(h*100)/100).toString().replace('.',',')+' год';
 
 /* payments: salary on the 7th, advance on the 22nd; weekend moves to the previous Friday */
 function payDates(ym){const adj=d=>{const dow=dowOf(ym+'-'+pad(d));const sh=dow===6?1:dow===0?2:0;return {day:d-sh,from:d,moved:sh>0}};return {sal:adj(7),adv:adj(22)}}
-function payBadge(date){const p=payDates(date.slice(0,7));const d=+date.slice(8);return d===p.sal.day?'<span class="pay sal" title="Зарплата"><span class="f">Зарплата</span><span class="s">ЗП</span></span>':d===p.adv.day?'<span class="pay adv" title="Аванс"><span class="f">Аванс</span><span class="s">Ав.</span></span>':''}
+function payTypeForDate(date){const p=payDates(date.slice(0,7)),d=+date.slice(8);return d===p.sal.day?'sal':d===p.adv.day?'adv':''}
+function payBadge(date){const type=payTypeForDate(date);return type==='sal'?'<span class="pay sal" title="Зарплата"><span class="f">Зарплата</span><span class="s">ЗП</span></span>':type==='adv'?'<span class="pay adv" title="Аванс"><span class="f">Аванс</span><span class="s">Ав.</span></span>':''}
 function renderPays(){
   const p=payDates(S.view),td=todayStr();
   const one=(cls,name,o)=>{const dt=S.view+'-'+pad(o.day);const dow=WD[dowOf(dt)];
@@ -211,7 +226,7 @@ const parseT=s=>{if(!s)return null;const [h,m]=s.split(':').map(Number);return h
 const ivMin=iv=>{const a=parseT(iv.a),b=parseT(iv.b);if(a==null||b==null||a===b)return 0;return (b-a+1440)%1440};
 const otHours=e=>Math.round(e.iv.reduce((s,iv)=>s+ivMin(iv),0)/60*100)/100;
 const parseX=v=>{const n=parseFloat(String(v).replace(',','.').replace(/[^\d.]/g,''));return isFinite(n)&&n>0?n:1};
-const otMoney=(e,ym=S.view)=>otHours(e)*rate()*parseX(e.x)*(1+overtimeRankPct(ym)/100);
+const otMoney=(e,ym=S.view)=>otHours(e)*currentPayRate(ym)*parseX(e.x)*(1+overtimeRankPct(ym)/100);
 function refreshOTCalculator(prefer=''){
   const hoursEl=$('otCalcHours'),amountEl=$('otCalcAmount'),intensityEl=$('otCalcRate');if(!hoursEl||!amountEl||!intensityEl)return;
   const hours=hoursEl.value.trim()===''?null:Number(hoursEl.value),amount=amountEl.value.trim()===''?null:Number(amountEl.value),rawIntensity=intensityEl.value.trim().replace(',','.'),intensity=rawIntensity===''?NaN:Number(rawIntensity);
@@ -222,22 +237,34 @@ function refreshOTCalculator(prefer=''){
   else if(hours!==null)set(amountEl,hours*hourly);
   else if(amount!==null)set(hoursEl,amount/hourly);
 }
-const otDates=()=>Object.keys(S.ot).filter(d=>d.startsWith(S.view+'-')).sort((a,b)=>b.localeCompare(a));
+const otDates=(ym=S.view)=>Object.keys(S.ot).filter(d=>d.startsWith(ym+'-')).sort((a,b)=>b.localeCompare(a));
 
 /* salary */
-function calcPay(){
-  const f=fileOf(S.view),p=f&&S.main?f.map.get(S.main):null;if(!p)return null;
+function previousYM(ym){const y=+ym.slice(0,4),m=+ym.slice(5);return m===1?String(y-1)+'-12':String(y)+'-'+pad(m-1)}
+function calcPay(ym=S.view){
+  const f=fileOf(ym),p=f&&S.main?f.map.get(S.main):null;if(!p)return null;
   let h1=0,h2=0,n1=0,n2=0;
-  for(let d=1;d<=daysIn(S.view);d++){const c=p.sh[S.view+'-'+pad(d)];if(c&&c.k==='work'){const h=shiftHours(c,p);if(d<=15){h1+=h;n1++}else{h2+=h;n2++}}}
-  const r=rate(),base1=h1*r,base2=h2*r,pct=rankPct(),bonus=(base1+base2)*pct/100;
-  let oh=0,om=0;otDates().forEach(d=>{oh+=otHours(S.ot[d]);om+=otMoney(S.ot[d],d.slice(0,7))});
-  let qs=0,qh=0;for(let d=1;d<=daysIn(S.view);d++){const k=S.view+'-'+pad(d),v=chTotal(CH()[k]);if(v){const hh=dayHours(k);if(hh>0){qs+=v;qh+=hh}}}
-  const qOn=!!S.qb[S.view],qAvg=qh?qs/qh:0,qExtra=qOn&&qAvg>9?qs-9*qh:0,qMoney=qExtra*QB;
-  return {h1,h2,n1,n2,base1,base2,pct,bonus,oh,om,otRankPct:overtimeRankPct(S.view),qOn,qAvg,qExtra,qMoney,sal:base2+bonus+om+qMoney,adv:base1,total:base1+base2+bonus+om+qMoney};
+  for(let d=1;d<=daysIn(ym);d++){const c=p.sh[ym+'-'+pad(d)];if(c&&c.k==='work'){const h=shiftHours(c,p);if(d<=15){h1+=h;n1++}else{h2+=h;n2++}}}
+  const r=currentPayRate(ym),base1=h1*r,base2=h2*r,pct=(RANKS.find(x=>x.id===currentPayRank(ym))||RANKS[0]).pct,bonus=(base1+base2)*pct/100;
+  let oh=0,om=0;otDates(ym).forEach(d=>{oh+=otHours(S.ot[d]);om+=otMoney(S.ot[d],d.slice(0,7))});
+  let qs=0,qh=0;for(let d=1;d<=daysIn(ym);d++){const k=ym+'-'+pad(d),v=chTotal(CH()[k]);if(v){const hh=dayHours(k);if(hh>0){qs+=v;qh+=hh}}}
+  const qOn=!!S.qb[ym],qAvg=qh?qs/qh:0,qExtra=qOn&&qAvg>9?qs-9*qh:0,qMoney=qExtra*QB;
+  return {h1,h2,n1,n2,base1,base2,pct,bonus,oh,om,otRankPct:overtimeRankPct(ym),qOn,qAvg,qExtra,qMoney,sal:base2+bonus+om+qMoney,adv:base1,total:base1+base2+bonus+om+qMoney};
+}
+function paymentForDate(date,type){
+  const ym=date.slice(0,7),sourceYM=type==='sal'?previousYM(ym):ym,c=calcPay(sourceYM);
+  return {amount:c?(type==='sal'?c.sal:c.adv):null,sourceYM};
+}
+function showCalendarPayment(date,type){
+  if(!S.main){centerToast('Оберіть основного фахівця, щоб побачити суму виплати.','payment-toast');return}
+  const result=paymentForDate(date,type),name=type==='sal'?'Зарплата':'Аванс';
+  if(result.amount==null){centerToast('Немає даних для розрахунку за '+monthName(result.sourceYM).toLowerCase()+'.','payment-toast');return}
+  const periodStart=type==='sal'?16:1,periodEnd=type==='sal'?daysIn(result.sourceYM):15,period=pad(periodStart)+'.'+result.sourceYM.slice(5)+'–'+pad(periodEnd)+'.'+result.sourceYM.slice(5)+'.'+result.sourceYM.slice(0,4);
+  centerToast(name+' — '+money(result.amount)+'\nЗа період '+period,'payment-toast');
 }
 function renderSalary(){
-  $('curLbl').textContent=CURS[S.cur][0];$('qbChk').checked=!!S.qb[S.view];
-  const rank=RANKS.find(r=>r.id===S.rank)||RANKS[1],otPct=overtimeRankPct(S.view);
+  syncMonthPayInputs();$('curLbl').textContent=CURS[S.cur][0];$('qbChk').checked=!!S.qb[S.view];
+  const rank=RANKS.find(r=>r.id===currentPayRank())||RANKS[0],otPct=overtimeRankPct(S.view);
   const who=S.main?short(S.main):'';$('payWho').textContent=who?'для: '+who:'';
   const c=calcPay(),pd=payDates(S.view),last=daysIn(S.view);
   if(!S.main){$('payCalc').innerHTML='<p class="empty-note">Оберіть основного користувача (★ у списку «Люди»), і тут з’явиться розрахунок.</p>';return}
@@ -302,62 +329,114 @@ function calendarNameHTML(id){
   const main=id===S.main, parts=String(id).trim().split(/\s+/), initials=parts.slice(0,2).map(x=>Array.from(x)[0]?.toLocaleUpperCase('uk')||'').join('');
   return `<span class="n"><span class="n-desktop">${main?'★ ':''}${esc(short(id))}</span><span class="n-mobile">${main?'★':esc(initials)}</span></span>`;
 }
-function entryHTML(id,d,multi,hasOvertime=false){
+let calendarTestMode=false;
+let calendarTestMonth='';
+const TEST_BUTTON_VISIBLE_KEY='shifts.testCalendarButtonVisible.v1';
+const testButtonVisible=()=>{try{return localStorage.getItem(TEST_BUTTON_VISIBLE_KEY)!=='false'}catch{return true}};
+const TEST_CALENDAR_PERSON={id:'Тестовий працівник',name:'Тестовий працівник',hours:8,sh:{}};
+function testCalendarShift(date){
+  const day=+date.slice(8),kind=(day-1)%7;
+  if(kind===2)return {k:'off',x:'Вихідний'};
+  if(kind===3)return {k:'sick',x:'Лікарняний'};
+  if(kind===4)return {k:'vac',x:'Відпустка'};
+  if(kind===5)return {k:'other',x:'Навчання'};
+  if(kind===6)return {k:'work',s:'08:00',r:'08:00 – 21:00',b:'14:00',t:'Чат'};
+  const starts=['09:00','12:00','19:00','07:00'];
+  const s=starts[day%starts.length],hours=day%2?8:6,end=(parseT(s)+hours*60+(hours>=8?60:0))%1440;
+  return {k:'work',s,r:`${s} – ${pad(Math.floor(end/60))+':'+pad(end%60)}`,l:hours>=8?'13:00':'',b:hours>=8?'16:00':'',t:day%3===0?'Проблеми':'Чат'};
+}
+function testCalendarOvertime(date){
+  let seed=0;for(const ch of date)seed=(seed*31+ch.charCodeAt(0))>>>0;
+  if(seed%4!==0)return null;
+  const start=18+(seed%2),hours=1+(seed%3);
+  return {iv:[{a:pad(start)+':00',b:pad(start+hours)+':00'}],x:seed%2?'1.5':'2'};
+}
+function toggleCalendarTestMode(){calendarTestMode=!calendarTestMode;if(calendarTestMode){calendarTestMonth=S.view;$('monthPickerPop').hidden=true;$('monthTitle').setAttribute('aria-expanded','false')}renderAll()}
+function entryHTML(id,d,multi,hasOvertime=false,testPerson=null){
   const mc=id===S.main?' mainu':'';
   const otc=!multi&&id===S.main&&hasOvertime?' with-ot':'';
-  const p=personAt(id,d),c=p?p.sh[d]:null;
+  const p=testPerson||personAt(id,d),c=p?p.sh[d]:null;
   const col=c?colorFor(shiftKey(c)):'var(--muted)';
   const transparentColor=col==='transparent'?' transparent-color':'';
   if(!c)return multi?`<div class="ent m none${mc}"><span class="t">—</span>${calendarNameHTML(id)}</div>`:`<div class="ent one none"><div class="row"><span class="t" style="color:var(--muted)">—</span></div></div>`;
   const tip=esc(id+(c.k==='work'?' · '+(c.r||c.s)+(c.l?' · обід '+c.l:'')+(c.b?' · перерва '+c.b:'')+(c.t?' · '+c.t:''):' · '+c.x));
   if(c.k==='work'){
-    const time=c.r||c.s;const tg=c.t?`<span class="tag ${tagCls(c.t)}">${esc(c.t)}</span>`:'';
+    const time=c.r||c.s;const tg=c.t?shiftTagHTML(c.t):'';
     const end=shiftEndTime(c,p),ms=end?`<span class="ms"><b>${esc(c.s)}</b><b>${esc(end)}</b></span>`:`<span class="ms"><b>${esc(c.s)}</b></span>`;
     if(!multi)return `<div class="ent one wk${mc}" style="--c:${col}" title="${tip}"><div class="row"><span class="t">${esc(time)}</span>${tg}</div>${shiftBreakHTML(c,p)}${ms}</div>`;
     return `<div class="ent m wk${mc}" style="--c:${col}" title="${tip}"><span class="t">${esc(c.s)}</span>${tg}${calendarNameHTML(id)}</div>`;
   }
-  if(c.k==='vac'&&!multi)return `<div class="ent one off vac${otc}${transparentColor}" style="--c:${col}" title="${tip}"><div class="row"><span class="t">Відпустка</span></div></div>`;
+  if(c.k==='vac'&&!multi)return `<div class="ent one off vac${otc}${transparentColor}" style="--c:${col}" title="${tip}"><div class="row"><span class="t"><span class="vac-full">Відпустка</span><span class="vac-short">Відп</span></span></div></div>`;
   if(c.k==='vac')return `<div class="ent m off${mc}${otc}${transparentColor}" style="--c:${col}" title="${tip}"><span class="t">Відп</span>${calendarNameHTML(id)}</div>`;
-  if(c.k==='sick'&&!multi)return `<div class="ent one sick${transparentColor}" style="--c:${col}" title="${tip}"><div class="row"><span class="t">Лікарняний</span></div></div>`;
+  if(c.k==='sick'&&!multi)return `<div class="ent one sick${transparentColor}" style="--c:${col}" title="${tip}"><div class="row"><span class="t"><span class="sick-full">Лікарняний</span><span class="sick-short">Лік</span></span></div></div>`;
   if(c.k==='sick')return `<div class="ent m sick${mc}${otc}${transparentColor}" style="--c:${col}" title="${tip}"><span class="t">Лік</span>${calendarNameHTML(id)}</div>`;
+  if(c.k==='other'){
+    const label=c.x||'Інше',fontSize=Math.max(8,Math.min(15,190/Array.from(label).length));
+    return multi
+      ?`<div class="ent m other${mc}${otc}${transparentColor}" style="--c:${col}" title="${tip}"><span class="t">${esc(label)}</span>${calendarNameHTML(id)}</div>`
+      :`<div class="ent one other${transparentColor}" style="--c:${col};--other-font-size:${fontSize}px" title="${tip}"><div class="row"><span class="t">${esc(label)}</span></div></div>`;
+  }
   const cls=(c.k==='off'?'off':'')+transparentColor;
   const chip=c.k==='off'?'':`<span class="tag ${c.k}">${esc(c.x.length>14?c.x.slice(0,13)+'…':c.x)}</span>`;
   if(!multi)return `<div class="ent one ${cls}${mc}${otc}" style="--c:${col}" title="${tip}"><div class="row"><span class="t">${c.k==='off'?'Вихідний':''}</span>${chip}</div></div>`;
   return `<div class="ent m ${cls}${mc}" style="--c:${col}" title="${tip}"><span class="t">${c.k==='off'?'Вих':''}</span>${chip}${calendarNameHTML(id)}</div>`;
 }
 function renderCal(){
-  const ymv=S.view,first=ymv+'-01',last=ymv+'-'+pad(daysIn(ymv));
+  const ymv=calendarTestMode?calendarTestMonth:S.view,first=ymv+'-01',last=ymv+'-'+pad(daysIn(ymv));
   const td=todayStr();
   let start=addDays(first,-((dowOf(first)+6)%7)),end=addDays(last,(7-dowOf(last))%7);
-  const ids=shown(),multi=ids.length>1,hideOvertime=multi,st=CH(),keys=new Set(),otColor=colorFor('ot'),otTransparent=otColor==='transparent',otInk=otTransparent?'var(--fg)':overtimeInk(otColor);
+  const ids=calendarTestMode?[TEST_CALENDAR_PERSON.id]:shown(),multi=calendarTestMode?false:ids.length>1,hideOvertime=calendarTestMode?false:multi,st=calendarTestMode?{}:CH(),keys=new Set(),otColor=colorFor('ot'),otTransparent=otColor==='transparent',otInk=otTransparent?'var(--fg)':overtimeInk(otColor);
   if(!ids.length){$('grid').classList.add('no-selection');$('grid').innerHTML='<div class="calendar-empty-state"><div class="empty-copy"><strong>Нікого не обрано.</strong><div class="empty-tip"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.4"/><path d="M2.8 19.5c.4-3.4 2.9-5.4 6.2-5.4s5.8 2 6.2 5.4M18.5 7.5v6M15.5 10.5h6"/></svg><span class="empty-desktop">Натисніть «+ Люди» у верхньому лівому куті.</span><span class="empty-mobile">Натисніть кнопку додавання людей унизу праворуч.</span></div></div></div>';renderLegend(keys);return}
   $('grid').classList.remove('no-selection');
-  let h='',i=0;
+  let h='',i=0;const paymentCells=[];
   for(let d=start;d<=end;d=addDays(d,1),i++){
-    const dow=dowOf(d),gridCol=dow===0?7:dow,we=dow===0||dow===6,out=d.slice(0,7)!==ymv,day=+d.slice(8);
-    const n=isTrainingDay(d)?0:chTotal(st[d]);
-    const hasFile=!!fileOf(d.slice(0,7));
+    const dow=dowOf(d),gridCol=dow===0?7:dow,we=dow===0||dow===6,out=d.slice(0,7)!==ymv,day=+d.slice(8),payType=calendarTestMode?'':payTypeForDate(d);
+    if(payType)paymentCells.push({index:i,date:d,type:payType});
+    const testDate=calendarTestMode&&d.slice(0,7)===ymv;
+    const testKind=(day-1)%7;
+    const testPerson=testDate?{...TEST_CALENDAR_PERSON,hours:testKind===6?12:(day%2?8:6),sh:{[d]:testCalendarShift(d)}}:null;
+    const n=testDate?0:(isTrainingDay(d)?0:chTotal(st[d]));
+    const hasFile=calendarTestMode?testDate:!!fileOf(d.slice(0,7));
     let body='';
-    const ot=S.ot[d],otHTML=!hideOvertime&&S.main&&ot&&otHours(ot)>0?`<div class="otl${otTransparent?' transparent-color':''}" style="--ot-color:${otTransparent?'transparent':otColor};--ot-ink:${otInk}" title="Переробка"><span class="otl-label">Переробка </span><span>${fmtH(otHours(ot))}</span><span>×${parseX(ot.x)}</span></div>`:'';let otPlaced=false;
+    const ot=testDate?testCalendarOvertime(d):S.ot[d],otHTML=!hideOvertime&&(calendarTestMode?testDate:!!S.main)&&ot&&otHours(ot)>0?`<div class="otl${otTransparent?' transparent-color':''}" style="--ot-color:${otTransparent?'transparent':otColor};--ot-ink:${otInk}" title="Переробка"><span class="otl-label">Переробка </span><span>${fmtH(otHours(ot))}</span><span>×${parseX(ot.x)}</span></div>`:'';let otPlaced=false;
     if(otHTML)keys.add('ot');
-    if(hasFile)ids.forEach(id=>{const p=personAt(id,d);if(p&&p.sh[d])keys.add(shiftKey(p.sh[d]));body+=entryHTML(id,d,multi,!!otHTML);if(id===S.main){body+=otHTML;otPlaced=true}});
+    if(hasFile)ids.forEach(id=>{const p=testPerson||personAt(id,d);if(p&&p.sh[d])keys.add(shiftKey(p.sh[d]));body+=entryHTML(id,d,multi,!!otHTML,testPerson);if(id===(calendarTestMode?TEST_CALENDAR_PERSON.id:S.main)){body+=otHTML;otPlaced=true}});
     if(!otPlaced)body+=otHTML;
     const mo=out&&(day===1||i===0)?`<span class="mo">${MON3[+d.slice(5,7)-1]}</span>`:'';
-    h+=`<div class="cell${we?' we':''}${out?' out':''}${d===td?' today':''}"${out?` data-go="${d.slice(0,7)}"`:''}><div class="ch"><span class="dn">${day}</span>${mo}<span class="wd">${WD[dow]}</span>${payBadge(d)}${n?(()=>{const lv=chLevel(d,n),ic=lv.cls==='g'?'M2.5 8.5 6 12l7.5-8':lv.cls==='y'?'M3 8h10':'M3.5 3.5l9 9M12.5 3.5l-9 9';return `<span class="cc ${lv.cls||'r'}" title="Закрито чатів: ${n} · норма за день: ${fmtN(lv.norm)}">${n}<svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${ic}"/></svg></span>`})():''}</div><div class="cb">${body}</div></div>`;
+    h+=`<div class="cell${we?' we':''}${out?' out':''}${d===td?' today':''}"${out&&!calendarTestMode?` data-go="${d.slice(0,7)}"`:''}><div class="ch"><span class="dn">${day}</span>${mo}<span class="wd">${WD[dow]}</span>${calendarTestMode?'':payBadge(d)}${n?(()=>{const lv=chLevel(d,n),ic=lv.cls==='g'?'M2.5 8.5 6 12l7.5-8':lv.cls==='y'?'M3 8h10':'M3.5 3.5l9 9M12.5 3.5l-9 9';return `<span class="cc ${lv.cls||'r'}" title="Закрито чатів: ${n} · норма за день: ${fmtN(lv.norm)}">${n}<svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${ic}"/></svg></span>`})():''}</div><div class="cb">${body}</div></div>`;
   }
   $('grid').innerHTML=h;$('grid').dataset.n=ids.length;$('grid').dataset.weeks=Math.ceil((end-start+1)/7);
+  const renderedCells=$('grid').querySelectorAll('.cell');
+  paymentCells.forEach(({index,date,type})=>{const cell=renderedCells[index];if(cell){cell.dataset.payType=type;cell.dataset.payDate=date;cell.tabIndex=0;cell.setAttribute('aria-label',(type==='sal'?'Зарплата':'Аванс')+', '+date)}});
+  observeShiftTagFit();requestAnimationFrame(fitShiftTagLabels);
   renderLegend(keys);
 }
 function renderLegend(keys){
   const arr=[...keys].sort((a,b)=>{if(a==='ot')return 1;if(b==='ot')return-1;const sa=a[0]==='s',sb=b[0]==='s';return sa&&sb?(a<b?-1:1):sa?-1:sb?1:(a<b?-1:1)});
   $('legend').innerHTML=(arr.length?'<span class="lglbl">Зміни</span>':'')+arr.map(k=>`<button class="lg" type="button" data-lg data-color-key="${esc(k)}" style="--c:${colorFor(k)}"><i></i>${esc(keyLabel(k))}</button>`).join('');
 }
+function fitShiftTagLabels(){
+  if(!matchMedia('(min-width:761px)').matches)return;
+  document.querySelectorAll('#grid .ent.one.wk .row').forEach(row=>{
+    const tag=row.querySelector('.tag.shortenable');if(!tag)return;
+    tag.classList.remove('tag-short-active');
+    if(row.scrollWidth>row.clientWidth+1)tag.classList.add('tag-short-active');
+  });
+}
+let shiftTagFitObserver=null;
+function observeShiftTagFit(){
+  if(shiftTagFitObserver||typeof ResizeObserver==='undefined')return;
+  shiftTagFitObserver=new ResizeObserver(()=>requestAnimationFrame(fitShiftTagLabels));
+  shiftTagFitObserver.observe($('grid'));
+}
 function overviewDayCell(person,date){
   const c=personAt(person.id,date)?.sh[date];
   if(!c)return '<td class="overview-empty" colspan="4">—</td>';
   if(c.k!=='work')return `<td class="overview-status ${esc(c.k)}" colspan="4">${esc(c.x||'—')}</td>`;
   const bg=`color-mix(in srgb,${colorFor(shiftKey(c))} 17%,var(--surface))`;
-  return `<td class="overview-time" style="--overview-shift:${colorFor(shiftKey(c))};background:${bg}">${esc(c.r||c.s||'—')}</td><td style="background:${bg}">${esc(c.l||'—')}</td><td style="background:${bg}">${esc(c.b||'—')}</td><td style="background:${bg}">${esc(c.t||'—')}</td>`;
+  const type=String(c.t||'').trim(),typeKey=type.toLocaleLowerCase('uk');
+  const typeClass=typeKey==='проблеми'?'overview-type-problems':(['пошта','sorryprogram'].includes(typeKey)?'overview-type-mail':'');
+  return `<td class="overview-time" style="--overview-shift:${colorFor(shiftKey(c))};background:${bg}">${esc(c.r||c.s||'—')}</td><td style="background:${bg}">${esc(c.l||'—')}</td><td style="background:${bg}">${esc(c.b||'—')}</td><td class="${typeClass}" style="${typeClass?'':'background:'+bg}" >${esc(type||'—')}</td>`;
 }
 let overviewCenter=todayStr();
 let overviewCalendarMonth=overviewCenter.slice(0,7);
@@ -396,6 +475,7 @@ function renderOverview(){
   if(q&&matches.length){const row=$('overviewTable').querySelector('.overview-hit');row?.classList.add('overview-first-hit');row?.scrollIntoView({block:'nearest',inline:'nearest',behavior:'smooth'})}
 }
 function renderNote(){
+  if(calendarTestMode){$('note').innerHTML='';return}
   const f=fileOf(S.view),raw=!S.demo&&S.files[S.view];
   if(f){$('note').innerHTML='';return}
   if(raw&&raw.hidden)$('note').innerHTML=`<div class="note">Файл за цей місяць схований, тому графік не показується.<button class="btn sm" type="button" data-show="${S.view}">Показати</button></div>`;
@@ -411,9 +491,18 @@ function renderChips(){
 function renderTop(){
   $('fileCount').textContent=S.demo?0:Object.keys(S.files).length;
   $('demoBanner').hidden=!S.demo;
-  $('monthTitleLabel').textContent=monthName(S.view);
+  const calendarMonth=calendarTestMode?calendarTestMonth:S.view;
+  $('monthTitleLabel').textContent=calendarTestMode?'Тестовий '+calendarMonth.slice(0,4):monthName(calendarMonth);
+  $('prevM').disabled=$('nextM').disabled=$('todayBtn').disabled=$('monthTitle').disabled=calendarTestMode;
+  $('testCalendarBtn').hidden=!testButtonVisible();
+  $('testCalendarBtn').classList.toggle('primary',calendarTestMode);
+  $('testCalendarBtn').setAttribute('aria-pressed',String(calendarTestMode));
+  $('testCalendarBtn').setAttribute('aria-label',calendarTestMode?'Вимкнути тестовий календар':'Увімкнути тестовий календар');
+  $('mobileTestToggle').setAttribute('aria-pressed',String(calendarTestMode));
+  $('mobileTestState').textContent=calendarTestMode?'Увімкнено':'Вимкнено';
+  $('mobileTestToggle').hidden=!testButtonVisible();
   renderMonthPicker();
-  {const mn=monthName(S.view).split(' ');$('mTM').textContent=mn[0];$('mTY').textContent=mn.slice(1).join(' ')}
+  {const mn=monthName(calendarMonth).split(' ');$('mTM').textContent=calendarTestMode?'Тестовий':mn[0];$('mTY').textContent=calendarTestMode?calendarMonth.slice(0,4):mn.slice(1).join(' ')}
   $('otMonth').textContent=monthName(S.view);
 }
 
@@ -425,7 +514,7 @@ function endOpts(iv){
 }
 const otExpandedDays=new Set(),ftExpandedDays=new Set(),otCollapsedDays=new Set(),ftCollapsedDays=new Set();
 function renderOT(){
-  const rank=S.rank?RANKS.find(r=>r.id===S.rank)||RANKS[1]:RANKS[1],otPct=overtimeRankPct(S.view);
+  const rank=RANKS.find(r=>r.id===currentPayRank(S.view))||RANKS[0],otPct=overtimeRankPct(S.view);
   $('otRankInfoBtn').hidden=false;
   $('otRankPopover').textContent=S.view<OVERTIME_RANK_START?'До листопада 2026 року перепрацювання розраховується без доплати за розряд.':otPct?`До тарифу перепрацювання додається +${otPct}% за розрядом «${rank.label}».`:`Для розряду «${rank.label}» відсоток до тарифу перепрацювання не додається.`;
   $('otRankPopover').hidden=true;
@@ -433,7 +522,7 @@ function renderOT(){
   ds.forEach(d=>S.ot[d].iv.forEach(iv=>{const a=parseT(iv.a),b=parseT(iv.b);if(b!=null){const k=a==null?-1:((b-a+1440)%1440)/60;if(!(Number.isInteger(k)&&k>=1&&k<=12))iv.b=''}}));
   $('otList').innerHTML=ds.length?ds.map(d=>{const e=S.ot[d];
     const ivs=e.iv.map((iv,i)=>`<span class="iv"><input type="time" id="ot-${d}-a${i}" data-a="${i}" value="${iv.a}" aria-label="Початок"><span>–</span><select id="ot-${d}-b${i}" data-b="${i}" aria-label="Кінець, кратно годині"${iv.a?'':' disabled'}>${endOpts(iv)}</select><button type="button" data-ivdel="${i}" aria-label="Прибрати інтервал">✕</button></span>`).join('');
-    const toggleable=d<=todayStr(),collapsed=d===todayStr()?otCollapsedDays.has(d):d<todayStr()&&!otExpandedDays.has(d);
+    const toggleable=true,collapsed=otCollapsedDays.has(d)||(d<todayStr()&&!otExpandedDays.has(d));
     return `<div class="otr ot-entry${toggleable?' ot-toggleable':''}${collapsed?' ot-collapsed':''}" data-d="${d}" aria-expanded="${!collapsed}"><div class="otd"><b>${+d.slice(8)}</b><small>${WD[dowOf(d)]}</small></div><div class="otres"><div class="oth" data-h>${fmtH(otHours(e))}</div><div class="otm" data-m>${money(otMoney(e,d.slice(0,7)))}</div></div><label class="otx">×<input type="text" inputmode="decimal" id="otx-${d}" data-x value="${esc(e.x)}" aria-label="Кратність тарифу"></label><button class="btn ghost sm otdel delete-icon" type="button" data-otdel aria-label="Видалити день" title="Видалити"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M5.5 7l1 13h11l1-13M9 7V4h6v3"/></svg></button><div class="otfoot"><div class="ivs">${ivs}<button class="btn ghost sm" type="button" data-ivadd>+ інтервал</button></div></div></div>`}).join(''):'<p class="empty-note">Перепрацювань за цей місяць ще немає.</p>';
   refreshOT();
 }
@@ -613,16 +702,18 @@ function go(ym){S.view=ym;save();renderAll()}
 $('prevM').onclick=()=>go(shiftYm(S.view,-1));
 $('nextM').onclick=()=>go(shiftYm(S.view,1));
 $('monthTitle').onclick=()=>{const pop=$('monthPickerPop'),open=pop.hidden;if(open){monthPickerYear=+S.view.slice(0,4);renderMonthPicker()}pop.hidden=!open;$('monthTitle').setAttribute('aria-expanded',String(open))};
-$('monthPickerPop').addEventListener('click',e=>{const step=e.target.closest('[data-year-step]');if(step&&!step.disabled){const years=monthPickerYears(),i=years.indexOf(monthPickerYear);monthPickerYear=years[i+(+step.dataset.yearStep)]??monthPickerYear;renderMonthPicker();return}const b=e.target.closest('[data-month]');if(!b||b.disabled)return;$('monthPickerPop').hidden=true;$('monthTitle').setAttribute('aria-expanded','false');go(b.dataset.month)});
+$('monthPickerPop').addEventListener('click',e=>{if(calendarTestMode)return;const step=e.target.closest('[data-year-step]');if(step&&!step.disabled){const years=monthPickerYears(),i=years.indexOf(monthPickerYear);monthPickerYear=years[i+(+step.dataset.yearStep)]??monthPickerYear;renderMonthPicker();return}const b=e.target.closest('[data-month]');if(!b||b.disabled)return;$('monthPickerPop').hidden=true;$('monthTitle').setAttribute('aria-expanded','false');go(b.dataset.month)});
 $('monthPickerPop').addEventListener('wheel',e=>{if(Math.abs(e.deltaY)<15)return;e.preventDefault();const now=Date.now();if(now-monthPickerWheelAt<250)return;monthPickerWheelAt=now;const years=monthPickerYears(),i=years.indexOf(monthPickerYear),next=i+(e.deltaY>0?-1:1);if(years[next]!=null){monthPickerYear=years[next];renderMonthPicker()}},{passive:false});
 document.addEventListener('click',e=>{if(!e.target.closest('#monthTitle,#monthPickerPop')){$('monthPickerPop').hidden=true;$('monthTitle').setAttribute('aria-expanded','false')}if(!e.target.closest('#chartMonthButton,#chartMonthPop')){$('chartMonthPop').hidden=true;$('chartMonthButton').setAttribute('aria-expanded','false')}});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){$('monthPickerPop').hidden=true;$('monthTitle').setAttribute('aria-expanded','false');$('chartMonthPop').hidden=true;$('chartMonthButton').setAttribute('aria-expanded','false')}});
 $('overviewTable').addEventListener('dblclick',async e=>{const target=e.target.closest('tr[data-overview-person] .overview-copy-name');if(!target)return;const name=target.textContent.trim();if(!name)return;target.classList.remove('copy-feedback');void target.offsetWidth;target.classList.add('copy-feedback');try{if(navigator.clipboard?.writeText)await navigator.clipboard.writeText(name);else{const input=document.createElement('textarea');input.value=name;input.style.position='fixed';input.style.opacity='0';document.body.append(input);input.select();if(!document.execCommand('copy'))throw new Error('copy failed');input.remove()}toast('ПІБ скопійовано')}catch(_){toast('Не вдалося скопіювати ПІБ')}});
 $('todayBtn').onclick=()=>go(todayStr().slice(0,7));
-$('grid').addEventListener('click',e=>{const c=e.target.closest('[data-go]');if(c)go(c.dataset.go)});
+$('grid').addEventListener('click',e=>{const payment=e.target.closest('.cell[data-pay-type]');if(payment){showCalendarPayment(payment.dataset.payDate,payment.dataset.payType);return}const c=e.target.closest('[data-go]');if(c)go(c.dataset.go)});
+$('grid').addEventListener('keydown',e=>{if(e.key!=='Enter'&&e.key!==' ')return;const payment=e.target.closest('.cell[data-pay-type]');if(!payment)return;e.preventDefault();showCalendarPayment(payment.dataset.payDate,payment.dataset.payType)});
 $('grid').addEventListener('wheel',e=>{
   if(Math.abs(e.deltaY)<25)return;
   e.preventDefault();
+  if(calendarTestMode)return;
   const now=Date.now();
   if($('grid')._monthWheelAt&&now-$('grid')._monthWheelAt<450)return;$('grid')._monthWheelAt=now;go(shiftYm(S.view,e.deltaY>0?1:-1));
 },{passive:false});
@@ -648,17 +739,17 @@ $('days').addEventListener('input',e=>{const f=e.target.dataset.f;if(!f)return;c
 
 /* settings + rate + rank */
 $('rank').innerHTML=RANKS.map(r=>`<option value="${r.id}">${r.label} · ${r.pct}%</option>`).join('');
-$('rate').addEventListener('input',e=>{S.rate=e.target.value===''?0:Math.max(0,parseFloat(e.target.value)||0);saveMeta();refreshOT();renderSalary()});
+$('rate').addEventListener('input',e=>{S.rate=e.target.value===''?0:Math.max(0,parseFloat(e.target.value)||0);S.rateByMonth[S.view]=S.rate;saveMeta();refreshOT();renderSalary()});
 $('otCard').addEventListener('input',e=>{
   if(e.target.value.trim()==='')return;
   if(e.target.id==='otCalcHours')refreshOTCalculator('hours');
   else if(e.target.id==='otCalcAmount')refreshOTCalculator('amount');
   else if(e.target.id==='otCalcRate')refreshOTCalculator();
 });
-$('rank').onchange=e=>{S.rank=e.target.value;saveMeta();refreshOTCalculator();renderSalary()};
+$('rank').onchange=e=>{S.rank=e.target.value;S.rankByMonth[S.view]=S.rank;saveMeta();refreshOTCalculator();renderSalary()};
 $('rankInfoBtn').onclick=()=>{const mobile=matchMedia('(max-width:760px)').matches,path=mobile?'image/info_wages_mobile.png':'image/info_wages_pc.png';$('wageInfoDownload').href=path;$('wageImageScroll').scrollTop=0;$('wageImageScroll').scrollLeft=0;openM('wageInfoOverlay')};
 $('mPayInfo').onclick=()=>$('rankInfoBtn').click();
-$('mOtInfo').onclick=()=>centerToast($('otRankPopover').textContent);
+$('mOtInfo').onclick=()=>centerToast($('otRankPopover').textContent,'overtime-toast');
 $('wageInfoOverlay').addEventListener('click',e=>{if(e.target===$('wageInfoOverlay'))closeM('wageInfoOverlay')});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('wageInfoOverlay').hidden)closeM('wageInfoOverlay')});
 
@@ -700,7 +791,10 @@ $('otList').addEventListener('click',e=>{
   if(e.target.closest('[data-ivadd]')){ent.iv.push({a:'',b:''});saveMeta();renderOT();const i=ent.iv.length-1;$('ot-'+d+'-a'+i).focus();return}
   const dl=e.target.closest('[data-ivdel]');if(dl){ent.iv.splice(+dl.dataset.ivdel,1);saveMeta();renderOT();renderCal();renderSalary();return}
   if(e.target.closest('input,select,button,label,a'))return;
-  if(d<=todayStr()){const collapse=!row.classList.contains('ot-collapsed');row.classList.toggle('ot-collapsed',collapse);row.setAttribute('aria-expanded',String(!collapse));if(d===todayStr()){if(collapse)otCollapsedDays.add(d);else otCollapsedDays.delete(d)}else if(collapse)otExpandedDays.delete(d);else otExpandedDays.add(d)}
+  const collapse=!row.classList.contains('ot-collapsed');
+  row.classList.toggle('ot-collapsed',collapse);row.setAttribute('aria-expanded',String(!collapse));
+  if(collapse){otCollapsedDays.add(d);otExpandedDays.delete(d)}
+  else{otCollapsedDays.delete(d);if(d<todayStr())otExpandedDays.add(d);else otExpandedDays.delete(d)}
 });
 
 /* files */
@@ -790,8 +884,8 @@ $('tdSave').onclick=()=>{
   renderDays();renderCal();renderToday();scrollToday();toast('Збережено в списку чатів за '+pad(+d.slice(8))+'.'+d.slice(5,7));
 };
 
-let tt;function toast(m){const t=$('toast');t.classList.remove('centered');t.textContent=m;t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,4200)}
-function centerToast(m){const t=$('toast');t.textContent=m;t.classList.add('centered');t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>{t.hidden=true;t.classList.remove('centered')},4200)}
+let tt;function toast(m){const t=$('toast');t.classList.remove('centered','payment-toast','overtime-toast');t.textContent=m;t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,4200)}
+function centerToast(m,variant=''){const t=$('toast');t.textContent=m;t.classList.toggle('payment-toast',variant==='payment-toast');t.classList.toggle('overtime-toast',variant==='overtime-toast');t.classList.add('centered');t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>{t.hidden=true;t.classList.remove('centered','payment-toast','overtime-toast')},4200)}
 
 /* theme */
 const SUN='<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="8" cy="8" r="3"/><path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M3.4 12.6l1.1-1.1M11.5 4.5l1.1-1.1"/></svg>';
@@ -805,14 +899,14 @@ function initTheme(){try{const t=localStorage.getItem('shifts.theme');if(THEMES.
 $('themeBtn').onclick=()=>{const menu=$('themeMenu'),open=menu.hidden;renderThemeOptions('themeMenu');menu.hidden=!open;$('themeBtn').setAttribute('aria-expanded',String(open))};
 document.addEventListener('click',e=>{if(!e.target.closest('.theme-menu-wrap')){$('themeMenu').hidden=true;$('themeBtn').setAttribute('aria-expanded','false')}});
 
-initTheme();load();
+initTheme();load();initializeMonthPaySettings();
 
 /* ===== cloud: auth, database sync, admin, free time ===== */
 const CFG=window.APP_CONFIG||{};let sb=null,ME=null,READY=false,pushT=null,IS_MAIN_ADMIN=false,MAIN_ADMIN_EMAILS=[],ADMIN_EXCEPTIONS_OPEN=false;const sharedSchedules={};
-const freshS=()=>({files:{},demo:true,demoF:null,demoChats:{},view:'',main:'',sel:[],chats:{},ot:{},rate:null,rank:'spec',cur:'UAH',colors:{},ft:{},qb:{}});
+const freshS=()=>({files:{},demo:true,demoF:null,demoChats:{},view:'',main:'',sel:[],chats:{},ot:{},rate:null,rank:'spec',rateByMonth:{},rankByMonth:{},cur:'UAH',colors:{},ft:{},qb:{}});
 function clearLocal(){Object.keys(localStorage).filter(k=>k===LS||k.startsWith(LF)||k==='shifts.v1').forEach(k=>localStorage.removeItem(k))}
 function blob(){const fm={},files={};Object.keys(S.files).forEach(k=>{const f=S.files[k];fm[k]={name:f.name,loadedAt:f.loadedAt,hidden:f.hidden,sharedVersion:f.sharedVersion,sourceUrl:f.sourceUrl,sourceFileId:f.sourceFileId};files[k]=f.data});
-  return{meta:{files:fm,main:S.main,sel:S.sel,chats:S.chats,ot:S.ot,rate:S.rate,rank:S.rank,cur:S.cur,colors:S.colors,view:S.view,ft:S.ft,qb:S.qb},files}}
+  return{meta:{files:fm,main:S.main,sel:S.sel,chats:S.chats,ot:S.ot,rate:S.rate,rank:S.rank,rateByMonth:S.rateByMonth,rankByMonth:S.rankByMonth,cur:S.cur,colors:S.colors,view:S.view,ft:S.ft,qb:S.qb},files}}
 function cloudPush(){if(!sb||!ME||!READY)return;clearTimeout(pushT);pushT=setTimeout(async()=>{const{error}=await sb.from('user_state').upsert({user_id:ME.id,data:blob(),updated_at:new Date().toISOString()});if(error)toast('Не вдалося зберегти в базі: '+error.message)},1500)}
 const _sm=saveMeta,_sf=saveFile;saveMeta=function(){_sm();cloudPush()};saveFile=function(k){_sf(k);cloudPush();if(ME&&ME.role==='admin'&&S.files[k]&&S.files[k].sharedVersion)setTimeout(()=>persistSharedSchedule(k),500)};
 async function persistSharedSchedule(k){const f=S.files[k];if(!f||!f.sharedVersion||!ME||ME.role!=='admin')return;const row={month:k,name:f.name,loaded_at:f.loadedAt,hidden:!!f.hidden,deleted:false,data:f.data,source_url:f.sourceUrl||null,source_file_id:f.sourceFileId||null,updated_by:ME.id,updated_at:new Date().toISOString()};const{error}=await sb.from('shared_schedule_files').upsert(row,{onConflict:'month'});if(error){toast('Не вдалося зберегти спільний графік: '+error.message);return}f.sharedVersion=row.updated_at;sharedSchedules[k]=row;_sm()}
@@ -838,7 +932,7 @@ async function loadSharedSchedules(){
   _sm();renderAll();if(!$('ov3').hidden)renderFiles();
 }
 let sharedRefreshTimer=0;async function refreshSharedSchedules(){if(!ME)return;await loadSharedSchedules();await loadScheduleSource();if(!$('ov3').hidden)renderFiles()}
-function applyCloud(d){clearLocal();lsSet(LS,d.meta);Object.keys(d.files||{}).forEach(k=>lsSet(LF+k,d.files[k]));S=freshS();load();$('rate').value=S.rate!=null?S.rate:(S.demo?140:'');$('rank').value=S.rank;renderAll()}
+function applyCloud(d){clearLocal();lsSet(LS,d.meta);Object.keys(d.files||{}).forEach(k=>lsSet(LF+k,d.files[k]));S=freshS();load();initializeMonthPaySettings();renderAll()}
 const gMsg=t=>$('gMsg').textContent=t;
 const setAppLoading=on=>{$('webLoading').hidden=!on;$('mobileLoading').hidden=!on;$('topLoadingActions').hidden=!on;$('topMailSlot').hidden=!on};
 async function initAuth(){
@@ -859,7 +953,7 @@ $('gVerify').onclick=async()=>{const email=$('gEmail').value.trim().toLowerCase(
 $('gEmail').onkeydown=e=>{if(e.key==='Enter')$('gSend').click()};$('gCode').onkeydown=e=>{if(e.key==='Enter')$('gVerify').click()};
 async function enter(user){
   const own=localStorage.getItem('shifts.owner');
-  if(own&&own!==user.id){clearLocal();S=freshS();load();renderAll()}
+  if(own&&own!==user.id){clearLocal();S=freshS();load();initializeMonthPaySettings();renderAll()}
   localStorage.setItem('shifts.owner',user.id);
   const{data:pr}=await sb.from('profiles').select('*').eq('id',user.id).maybeSingle();
   if(!pr){gMsg('Профіль не знайдено. Перевірте, що виконано supabase/schema.sql.');$('gStep1').hidden=false;return}
@@ -909,6 +1003,7 @@ async function renderAdm(){
   if(error){$('admList').textContent=error.message;return}
   if(controls){IS_MAIN_ADMIN=!!controls.caller_is_main;MAIN_ADMIN_EMAILS=controls.main_admin_emails||[]}else{IS_MAIN_ADMIN=false;MAIN_ADMIN_EMAILS=[]}
   $('exceptionToggle').hidden=!IS_MAIN_ADMIN;
+  $('adminTestButtonToggle').checked=testButtonVisible();
   $('adminAccessTools').hidden=!IS_MAIN_ADMIN||!ADMIN_EXCEPTIONS_OPEN;
   $('exceptionToggle').textContent=ADMIN_EXCEPTIONS_OPEN?'Закрити винятки':'Керувати винятками для пошти';
   $('exceptionRows').innerHTML=IS_MAIN_ADMIN?(controls.exceptions||[]).map(x=>`<div class="admin-access-row"><span>${esc(x.email)}</span><button class="btn source-icon-btn danger" type="button" data-exception-remove="${esc(x.email)}" aria-label="Видалити виняток" title="Видалити виняток"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M5.5 7l1 13h11l1-13M9 7V4h6v3"/></svg></button></div>`).join('')||'<small class="hint">Винятків поки немає.</small>':'';
@@ -929,6 +1024,7 @@ async function renderAdm(){
 }
 $('admBtn').onclick=()=>{$('ov5').hidden=false;renderAdm()};
 $('admClose').onclick=()=>{$('ov5').hidden=true};
+$('adminTestButtonToggle').addEventListener('change',e=>{try{localStorage.setItem(TEST_BUTTON_VISIBLE_KEY,String(e.target.checked))}catch{}if(!e.target.checked&&calendarTestMode)toggleCalendarTestMode();$('testCalendarBtn').hidden=!e.target.checked;$('mobileTestToggle').hidden=!e.target.checked});
 $('exceptionToggle').onclick=()=>{ADMIN_EXCEPTIONS_OPEN=!ADMIN_EXCEPTIONS_OPEN;$('adminAccessTools').hidden=!ADMIN_EXCEPTIONS_OPEN;$('exceptionToggle').textContent=ADMIN_EXCEPTIONS_OPEN?'Закрити винятки':'Керувати винятками для пошти'};
 $('exceptionAdd').onclick=async()=>{const email=$('exceptionEmail').value.trim();if(!email)return;const ok=await callAdmin('add_exception',{email});if(ok){$('exceptionEmail').value='';toast('Виняток додано');renderAdm()}};
 $('exceptionEmail').onkeydown=e=>{if(e.key==='Enter')$('exceptionAdd').click()};
@@ -951,7 +1047,7 @@ function renderFt(){
   $('ftMonth').textContent=monthName(S.view);
   $('ftList').innerHTML=ftDays().map(d=>{const e=S.ft[d];
     const ivs=e.iv.map((i,k)=>`<span class="iv"><input type="time" data-fa="${k}" value="${i.a}" aria-label="Початок"><span>–</span><input type="time" data-fb="${k}" value="${i.b}" aria-label="Кінець"><button type="button" data-fid="${k}" aria-label="Прибрати інтервал">✕</button></span>`).join('');
-    const toggleable=d<=todayStr(),collapsed=d===todayStr()?ftCollapsedDays.has(d):d<todayStr()&&!ftExpandedDays.has(d);
+    const toggleable=true,collapsed=ftCollapsedDays.has(d)||(d<todayStr()&&!ftExpandedDays.has(d));
     return `<div class="otr ft-entry${toggleable?' ft-toggleable':''}${collapsed?' ft-collapsed':''}" data-d="${d}" aria-expanded="${!collapsed}"><div class="otd"><b>${+d.slice(8)}</b><small>${WD[dowOf(d)]}</small></div><div class="otres"><div class="oth" data-t>${fmtMin(ftMinutes(e))}</div></div><button class="btn ghost sm otdel delete-icon" type="button" data-fdel aria-label="Видалити день" title="Видалити"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M5.5 7l1 13h11l1-13M9 7V4h6v3"/></svg></button><div class="otfoot"><div class="ivs">${ivs}<button class="btn ghost sm" type="button" data-fadd>+ інтервал</button></div></div></div>`}).join('')||'<p class="empty-note">За цей місяць записів ще немає.</p>';
   ftSummary();
 }
@@ -963,7 +1059,13 @@ $('ftList').addEventListener('click',e=>{const row=e.target.closest('.otr');if(!
   else if(e.target.closest('[data-fadd]'))en.iv.push({a:'',b:''});
   else if(e.target.closest('[data-fid]')){const b=e.target.closest('[data-fid]');en.iv.splice(+b.dataset.fid,1)}
   else if(e.target.closest('input,select,button,label,a'))return;
-  else if(d<=todayStr()){const collapse=!row.classList.contains('ft-collapsed');row.classList.toggle('ft-collapsed',collapse);row.setAttribute('aria-expanded',String(!collapse));if(d===todayStr()){if(collapse)ftCollapsedDays.add(d);else ftCollapsedDays.delete(d)}else if(collapse)ftExpandedDays.delete(d);else ftExpandedDays.add(d);return}
+  else{
+    const collapse=!row.classList.contains('ft-collapsed');
+    row.classList.toggle('ft-collapsed',collapse);row.setAttribute('aria-expanded',String(!collapse));
+    if(collapse){ftCollapsedDays.add(d);ftExpandedDays.delete(d)}
+    else{ftCollapsedDays.delete(d);if(d<todayStr())ftExpandedDays.add(d);else ftExpandedDays.delete(d)}
+    return;
+  }
   saveMeta();renderFt()});
 function renderFtPop(){const first=S.view+'-01',lead=(dowOf(first)+6)%7,n=daysIn(S.view);
   let h=`<h4>${monthName(S.view)}</h4><div class="mini">`+['Пн','Вт','Ср','Чт','Пт','Сб','Нд'].map(x=>`<span>${x}</span>`).join('')+'<i></i>'.repeat(lead);
@@ -1013,7 +1115,7 @@ const canFt=()=>!!ME&&(ME.role==='admin'||ME.can_free_time);
 $('dataBtn').onclick=()=>{$('dataWhat').textContent='У файл потрапляють чати, перепрацювання'+(canFt()?', вільний час':'')+' та налаштування (тема, ставка, розряд, кольори змін). Графіки змін (xlsx) не входять, їх додають окремо.';$('ov7').hidden=false};
 $('dataClose').onclick=()=>{$('ov7').hidden=true};
 $('ov7').addEventListener('mousedown',e=>{if(e.target===$('ov7'))$('ov7').hidden=true});
-$('expBtn').onclick=()=>{const o={app:'grafik-zmin',v:1,exported:new Date().toISOString(),chats:S.chats,ot:S.ot,settings:{theme:document.documentElement.dataset.theme||null,rate:S.rate,rank:S.rank,cur:S.cur,colors:S.colors}};if(canFt())o.ft=S.ft;
+$('expBtn').onclick=()=>{const o={app:'grafik-zmin',v:1,exported:new Date().toISOString(),chats:S.chats,ot:S.ot,settings:{theme:document.documentElement.dataset.theme||null,rate:S.rate,rank:S.rank,rateByMonth:S.rateByMonth,rankByMonth:S.rankByMonth,cur:S.cur,colors:S.colors}};if(canFt())o.ft=S.ft;
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(o,null,1)],{type:'application/json'}));a.download='grafik-data-'+todayStr()+'.json';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)};
 $('impBtn').onclick=()=>$('impInp').click();
 $('impInp').onchange=async e=>{
@@ -1033,19 +1135,25 @@ $('impInp').onchange=async e=>{
     if(st.theme==='light'||st.theme==='dark')sets.theme=st.theme;
     if(st.rate===null||(typeof st.rate==='number'&&isFinite(st.rate)&&st.rate>=0))sets.rate=st.rate;
     if(typeof st.rank==='string'&&[...$('rank').options].some(x=>x.value===st.rank))sets.rank=st.rank;
+    if(st.rateByMonth&&typeof st.rateByMonth==='object'){sets.rateByMonth={};Object.entries(st.rateByMonth).forEach(([ym,v])=>{if(validPayMonth(ym)&&Number.isFinite(Number(v))&&Number(v)>=0)sets.rateByMonth[ym]=Number(v)})}
+    if(st.rankByMonth&&typeof st.rankByMonth==='object'){sets.rankByMonth={};Object.entries(st.rankByMonth).forEach(([ym,v])=>{if(validPayMonth(ym)&&RANKS.some(r=>r.id===v))sets.rankByMonth[ym]=v})}
     if(typeof st.cur==='string'&&CURS[st.cur])sets.cur=st.cur;
     if(st.colors&&typeof st.colors==='object'){sets.colors={};Object.entries(st.colors).forEach(([k,v])=>{if(typeof v==='string'&&k.length<=120&&(v==='transparent'||CSS.supports('color',v)))sets.colors[k]=v})}
   }
   if(mode==='replace'){S.chats=chats;S.ot=ot;if(withFt)S.ft=ft}else{Object.assign(S.chats,chats);Object.assign(S.ot,ot);if(withFt)Object.assign(S.ft,ft)}
-  if('rate' in sets)S.rate=sets.rate;if(sets.rank)S.rank=sets.rank;if(sets.cur)S.cur=sets.cur;
+  if('rateByMonth' in sets)S.rateByMonth=mode==='replace'?sets.rateByMonth:Object.assign(S.rateByMonth,sets.rateByMonth);
+  if('rankByMonth' in sets)S.rankByMonth=mode==='replace'?sets.rankByMonth:Object.assign(S.rankByMonth,sets.rankByMonth);
+  if('rate' in sets){S.rate=sets.rate;S.rateByMonth[S.view]=sets.rate}if(sets.rank){S.rank=sets.rank;S.rankByMonth[S.view]=sets.rank}if(sets.cur)S.cur=sets.cur;
   if(sets.colors)S.colors=mode==='replace'?sets.colors:Object.assign(S.colors,sets.colors);
   if(sets.theme){document.documentElement.dataset.theme=sets.theme;try{localStorage.setItem('shifts.theme',sets.theme)}catch(x){}themeIcon()}
-  $('rate').value=S.rate!=null?S.rate:(S.demo?140:'');$('rank').value=S.rank;
+  syncMonthPayInputs();
   saveMeta();renderAll();$('ov7').hidden=true;
   toast('Імпортовано: чати '+Object.keys(chats).length+' дн., перепрацювання '+Object.keys(ot).length+' дн.'+(withFt?', вільний час '+Object.keys(ft).length+' дн.':''));
 };
 
 $('qbChk').onchange=e=>{S.qb[S.view]=e.target.checked;saveMeta();renderSalary();refreshToday();refreshChats();renderCal()};
+
+$('testCalendarBtn').addEventListener('click',toggleCalendarTestMode);
 
 // Desktop module visibility is a local presentation preference; mobile tabs remain unchanged.
 const DESKTOP_MODULES_KEY='shifts.desktopModules.v1';
@@ -1086,12 +1194,11 @@ renderAll();initAuth();
     setTab(b.dataset.tab);
   });
   /* month title in non-calendar tabs: keep "section + month" in sync after any re-render */
-  const _rt=renderTop;renderTop=function(){_rt();if(body.dataset.tab!=='cal'){const t=body.dataset.tab,mn=monthName(S.view).split(' ');$('mTM').textContent=({today:'Сьогодні',chats:'Закрито чатів',ot:'Переробка',pay:'Зарплата',ft:'Вільний час'})[t]||'';$('mTY').textContent=mn[0].toLowerCase()+' '+mn.slice(1).join(' ')}};
+  const _rt=renderTop;renderTop=function(){_rt();if(body.dataset.tab!=='cal'){const t=body.dataset.tab,mn=monthName(S.view).split(' ');$('mTM').textContent=({today:'Сьогодні',chats:'Закрито чатів',ot:'Переробка',pay:'Зарплата',ft:'Вільний час'})[t]||'';$('mTY').textContent=mn[0].toLowerCase()+' '+mn.slice(1).join(' ')}else if(calendarTestMode){const mn=monthName(calendarTestMonth).split(' ');$('mTM').textContent='Тестовий';$('mTY').textContent=mn[0].toLowerCase()+' '+mn.slice(1).join(' ')}};
   $('mTitle').onclick=()=>{$('todayBtn').click()};
   $('mPrev').onclick=()=>$('prevM').click();
   $('mNext').onclick=()=>$('nextM').click();
-  $('mFiles').onclick=()=>$('filesBtn').click();
-  $('mFab').onclick=()=>$('addBtn').click();
+  $('mAddPeople').onclick=()=>$('addBtn').click();
 
   /* free-time tab only with access */
   const ftb=$('ftOpen'),ftt=$('mFtTab');
@@ -1108,22 +1215,25 @@ renderAll();initAuth();
   },{passive:true});
   g.addEventListener('touchcancel',()=>{sx=null},{passive:true});
   function swipe(n){
+    if(calendarTestMode)return;
     go(shiftYm(S.view,n));
     g.classList.remove('sw-next','sw-prev');void g.offsetWidth;g.classList.add(n>0?'sw-next':'sw-prev');
   }
   g.addEventListener('animationend',()=>g.classList.remove('sw-next','sw-prev'));
   /* keyboard/mouse fallback on narrow desktop windows */
-  g.addEventListener('wheel',e=>{if(!mq.matches||Math.abs(e.deltaY)<40)return;e.preventDefault();if(swipe.t&&Date.now()-swipe.t<500)return;swipe.t=Date.now();swipe(e.deltaY>0?1:-1)},{passive:false});
+  g.addEventListener('wheel',e=>{if(!mq.matches||Math.abs(e.deltaY)<40)return;e.preventDefault();if(calendarTestMode)return;if(swipe.t&&Date.now()-swipe.t<500)return;swipe.t=Date.now();swipe(e.deltaY>0?1:-1)},{passive:false});
 
   /* settings sheet */
   const sh=$('ovS');
   function sheetOpen(){
     $('sMail').textContent=$('meMail').textContent||'';
-    $('sAdm').hidden=$('admBtn').hidden;$('sData').hidden=$('dataBtn').hidden;$('sOut').hidden=$('outBtn').hidden;
+    $('sAdm').hidden=$('admBtn').hidden;$('sData').hidden=$('dataBtn').hidden;$('sFiles').hidden=$('filesBtn').hidden;$('sOut').hidden=$('outBtn').hidden;
+    $('mobileTestToggle').setAttribute('aria-pressed',String(calendarTestMode));$('mobileTestState').textContent=calendarTestMode?'Увімкнено':'Вимкнено';
     renderThemeOptions();
     sh.hidden=false;
   }
   $('mSet').onclick=sheetOpen;
+  $('mobileTestToggle').addEventListener('click',()=>{toggleCalendarTestMode();sh.hidden=true;setTab('cal')});
   $('downloadWidget').onclick=()=>toast('APK завантажується. Після завантаження відкрийте файл зі сповіщення або папки «Завантаження», щоб встановити віджет.');
   $('settingsContact').onclick=()=>{$('ovS').hidden=true;$('contactOverlay').hidden=false};
   $('themeOpen').onclick=()=>{renderThemeOptions();$('themeOverlay').hidden=false};
@@ -1139,6 +1249,7 @@ renderAll();initAuth();
     if(a==='cur')openM('ov4');
     else if(a==='colors'){renderColors();openM('ov2')}
     else if(a==='data')$('dataBtn').click();
+    else if(a==='files')$('filesBtn').click();
     else if(a==='adm')$('admBtn').click();
     else if(a==='out')signOutUser();
   });

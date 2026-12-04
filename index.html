@@ -21,14 +21,14 @@
 
 <header class="top"><div class="wrap">
   <div class="brand"><span class="mark"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="2" y="3" width="12" height="11" rx="2.5"/><path d="M2 7h12M5.5 1.5v3M10.5 1.5v3"/></svg></span>Графік змін</div>
-  <time class="live-clock" id="liveClock" aria-label="Поточний час" title="Натисніть, щоб перемкнути секунди"></time>
+  <time class="live-clock" id="liveClock" aria-label="Поточний час" title="Натисніть, щоб відкрити годинник"></time>
   <div class="spacer"></div>
   <span class="sub2" id="meMail" hidden></span><span class="top-mail-slot" id="topMailSlot" hidden aria-hidden="true"></span>
   <button class="btn icon-btn wake-lock-btn" id="wakeLockBtn" type="button" aria-label="Не вимикати екран" title="Не вимикати екран" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="12" rx="2"/><path d="M8 21h8m-4-4v4M8 10h8m-8 3h5"/></svg></button>
   <div class="theme-menu-wrap"><button class="btn icon-btn" id="themeBtn" type="button" aria-label="Обрати тему" title="Обрати тему" aria-haspopup="true" aria-expanded="false"></button><div class="theme-menu" id="themeMenu" hidden></div></div>
   <div class="top-loading-actions" id="topLoadingActions" hidden aria-hidden="true"><button class="btn" disabled>Адмін</button><button class="btn" disabled>Імпорт / Експорт</button><button class="btn" disabled>Вийти</button></div>
-  <button class="btn" id="admBtn" type="button" aria-label="Адмін-панель" title="Адмін-панель" hidden><svg class="top-compact-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.4-3.4 2.8-5.5 6.5-5.5 1.8 0 3.2.5 4.3 1.4M17.5 14.5l.8 1.6 1.8.3-1.3 1.3.3 1.8-1.6-.8-1.6.8.3-1.8-1.3-1.3 1.8-.3z"/></svg><span>Адмін</span></button>
-  <button class="btn" id="dataBtn" type="button" aria-label="Імпорт / Експорт" title="Імпорт / Експорт" hidden><svg class="top-compact-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v10m-4-4 4 4 4-4M5 14v6h14v-6M8 6 5 9l3 3M16 12l3-3-3-3"/></svg><span>Імпорт / Експорт</span></button>
+  <button class="btn" id="admBtn" type="button" aria-label="Адмін-панель" title="Адмін-панель" hidden><svg class="top-compact-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.4-3.4 2.8-5.5 6.5-5.5 1.8 0 3.2.5 4.3 1.4M17.5 14.5l.8 1.6 1.8.3-1.3 1.3.3 1.8-1.6-.8-1.6.8.3-1.8-1.3-1.3 1.8-.3z"/></svg><svg class="top-compact-icon portrait-only-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7.5" r="3.5"/><path d="M4.5 20c.4-4 3-6.2 7.5-6.2s7.1 2.2 7.5 6.2"/></svg><span>Адмін</span></button>
+  <button class="btn" id="dataBtn" type="button" aria-label="Імпорт / Експорт" title="Імпорт / Експорт" hidden><svg class="top-compact-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v10m-4-4 4 4 4-4M5 14v6h14v-6M8 6 5 9l3 3M16 12l3-3-3-3"/></svg><svg class="top-compact-icon portrait-only-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.5h8l4.5 4.5v12.5H6zM14 3.5V8h4.5M12 18v-6m-2.5 2.5L12 12l2.5 2.5"/></svg><span>Імпорт / Експорт</span></button>
   <button class="btn" id="outBtn" type="button" aria-label="Вийти" title="Вийти" hidden><svg class="top-compact-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5M14 8l4 4-4 4m4-4H8"/></svg><span>Вийти</span></button>
 
   <input type="file" id="fileInp" accept=".xlsx,.xlsm,.xls" multiple hidden>
@@ -42,7 +42,7 @@
   <button class="mib m-info" id="mPayInfo" type="button" aria-label="Пояснення розрахунку зарплати" title="Пояснення розрахунку зарплати"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg></button>
   <button class="mtitle" id="mTitle" type="button" aria-label="До поточного місяця"><span id="mTM">—</span><small id="mTY"></small></button>
   <button class="mib mch" id="mNext" type="button" aria-label="Наступний місяць"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button>
-  <button class="mib" id="mFiles" type="button" aria-label="Файли"><svg viewBox="0 0 24 24"><path d="M7 3.5h7l4.5 4.5v11a1.5 1.5 0 0 1-1.5 1.5H7A1.5 1.5 0 0 1 5.5 19V5A1.5 1.5 0 0 1 7 3.5z"/><path d="M14 3.5V8h4.5M8.5 13h7M8.5 16.5h7"/></svg></button>
+  <button class="mib m-add-people" id="mAddPeople" type="button" aria-label="Додати людей для відстеження" title="Додати людей"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.4"/><path d="M2.8 19.5c.4-3.4 2.9-5.4 6.2-5.4s5.8 2 6.2 5.4M18.5 7.5v6M15.5 10.5h6"/></svg></button>
   <button class="mib" id="mOverview" type="button" aria-label="Огляд всіх змін"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 9v11M15 9v11M6 6.5h.01M12 6.5h.01M18 6.5h.01"/></svg></button>
   <button class="mib" id="mSet" type="button" aria-label="Налаштування"><svg viewBox="0 0 24 24"><path d="M4 6h9M19 6h1M4 12h3M13 12h7M4 18h11M21 18h-1"/><circle cx="16" cy="6" r="2.3"/><circle cx="10" cy="12" r="2.3"/><circle cx="18" cy="18" r="2.3"/></svg></button>
 </div>
@@ -110,6 +110,7 @@
             <label><input type="checkbox" data-module-toggle="pay" checked> ЗП</label>
           </div>
         </div>
+        <button class="btn sm" id="testCalendarBtn" type="button" aria-label="Увімкнути тестовий календар" title="Показати приклади всіх типів змін" aria-pressed="false">Тест</button>
         <button class="btn sm" id="filesBtn" type="button">Файли <span class="badge" id="fileCount">0</span></button>
         <button class="btn sm zbtn" type="button" data-zoom aria-label="Розгорнути блок" title="Розгорнути"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
       </div>
@@ -130,15 +131,15 @@
       </div>
       <div class="ftop"><div class="otsum"><div><small>Годин</small><b id="otH">0</b></div><div><small>Сума</small><b id="otM">0</b></div></div><div class="ftadd"><div class="popwrap"><button class="btn primary sm" id="otAdd" type="button">+ Додати день</button><div class="pop" id="otPop" hidden></div></div></div></div>
       <div class="otlist" id="otList"></div>
-      <div class="otcalc-wrap"><b class="otcalc-title">Розрахунок перепрацювання</b><div class="otcalc" aria-label="Калькулятор перепрацювання"><input id="otCalcAmount" type="number" min="0" step="any" inputmode="decimal" placeholder="Сума, грн" aria-label="Сума перепрацювання у гривнях"><span class="otcalc-times" aria-hidden="true">×</span><input id="otCalcRate" type="text" inputmode="decimal" data-x value="1.5" aria-label="Тариф інтенсивності"><input id="otCalcHours" type="number" min="0" step="any" inputmode="decimal" placeholder="Години" aria-label="Години перепрацювання"></div></div>
+      <div class="otcalc-wrap"><b class="otcalc-title">Калькулятор перепрацювання</b><div class="otcalc" aria-label="Калькулятор перепрацювання"><input id="otCalcAmount" type="number" min="0" step="any" inputmode="decimal" placeholder="Сума, грн" aria-label="Сума перепрацювання у гривнях"><span class="otcalc-times" aria-hidden="true">×</span><input id="otCalcRate" type="text" inputmode="decimal" data-x value="1.5" aria-label="Тариф інтенсивності"><input id="otCalcHours" type="number" min="0" step="any" inputmode="decimal" placeholder="Години" aria-label="Години перепрацювання"></div></div>
     </section>
 
 
     <section class="card blk" id="payCard" aria-label="Розрахунок зарплати">
-      <div class="bh"><h2>Розрахунок зарплати</h2><span class="sub2" id="payWho"></span><button class="btn sm zbtn" type="button" data-zoom aria-label="Розгорнути розрахунок зарплати" title="Розгорнути"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button></div>
+      <div class="bh"><h2>Розрахунок зарплати</h2><span class="sub2" id="payWho"></span><button class="btn sm zbtn pay-zoom-btn" type="button" data-zoom aria-label="Розгорнути розрахунок зарплати" title="Розгорнути"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button></div>
       <div class="inputs">
         <label>Ставка/год<span class="fld rate-field"><input id="rate" type="number" min="0" step="any" inputmode="decimal" placeholder="0"><i id="curLbl"></i></span></label>
-        <label><span class="rank-label">Розряд фахівця<button class="rank-info-btn" id="rankInfoBtn" type="button" aria-label="Пояснення розрахунку зарплати" title="Пояснення розрахунку"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg></button></span><span class="fld"><select id="rank"></select></span></label>
+        <div class="rank-input-group"><div class="rank-label"><label for="rank">Розряд фахівця</label><button class="rank-info-btn" id="rankInfoBtn" type="button" aria-label="Пояснення розрахунку зарплати" title="Пояснення розрахунку"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg></button></div><span class="fld"><select id="rank"></select></span></div>
       </div>
       <label class="chk"><input type="checkbox" id="qbChk"> Вихожу на доплату по кількісному</label>
       <div id="payCalc"></div>
@@ -157,6 +158,7 @@
       <button class="btn ghost sm" id="overviewClose" type="button" aria-label="Закрити огляд">✕</button>
       <div class="overview-filters"><input class="search" id="overviewSearch" type="search" placeholder="Знайти фахівця" autocomplete="off"><select class="search" id="overviewGroup" aria-label="Фільтр за групою"><option value="">Усі групи</option></select></div>
     </header>
+<div class="idle-clock-overlay" id="idleClockOverlay" hidden role="dialog" aria-label="Поточний час"><time id="idleClockDigits">00:00:00</time></div>
     <div class="overview-scroll" id="overviewScroll"><div id="overviewTable"></div></div>
     <footer class="overview-footer"><button class="btn overview-arrow" id="overviewPrev" type="button" aria-label="Попередні дні"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 5-7 7 7 7"/></svg></button><div class="overview-date-wrap" id="overviewDateWrap"><button class="btn overview-date-button" id="overviewDateBtn" type="button" aria-haspopup="true" aria-expanded="false"></button><div class="pop overview-date-pop" id="overviewDatePop" hidden></div></div><button class="btn overview-arrow" id="overviewNext" type="button" aria-label="Наступні дні"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 5 7 7-7 7"/></svg></button></footer>
   </section>
@@ -221,18 +223,24 @@
       <small class="hint">Дозволено лише цій адресі; основне правило реєстрації — @novaposhta.ua.</small>
       <div id="exceptionRows"></div>
     </section>
+    <section class="admin-section admin-test-setting">
+      <h4>Календар</h4>
+      <label><input type="checkbox" id="adminTestButtonToggle" checked> Показувати кнопку тестового режиму на ПК</label>
+      <small class="hint">Налаштування діє в цьому браузері.</small>
+    </section>
     <div class="mb" id="admList"></div>
     <button class="btn sm admin-exception-toggle" id="exceptionToggle" type="button" hidden>Керувати винятками для пошти</button>
   </div>
 </div>
 
 <nav class="mnav" id="mNav" aria-label="Розділи"><button type="button" data-tab="cal" class="on" aria-label="Календар"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="16" rx="3"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/></svg><span>Календар</span></button><button type="button" data-tab="today" aria-label="Сьогодні"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="16" rx="3"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4M8.5 15l2.5 2.5 4.5-5"/></svg><span>Сьогодні</span></button><button type="button" data-tab="chats" aria-label="Закрито чатів"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-8l-4.5 3.5v-3.5H5a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2z"/><path d="M7.5 9.5h9M7.5 13h5"/></svg><span>Закрито чатів</span></button><button type="button" data-tab="ot" aria-label="Переробка"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12.5" r="8.5"/><path d="M12 8v4.5l3 2M9.5 2.5h5"/></svg><span>Переробка</span></button><button type="button" data-tab="pay" aria-label="Зарплата"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><circle cx="12" cy="12" r="2.7"/><path d="M6 12h.01M18 12h.01"/></svg><span>Зарплата</span></button><button type="button" data-tab="ft" id="mFtTab" hidden aria-label="Вільний час"><svg class="ft-access" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 3h11M6.5 21h11M7.5 3c0 5 4.5 5.5 4.5 9s-4.5 4-4.5 9M16.5 3c0 5-4.5 5.5-4.5 9s4.5 4 4.5 9"/></svg><span>Вільний час</span></button></nav>
-<button class="mfab" id="mFab" type="button" aria-label="Додати людей для відстеження"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.4"/><path d="M2.8 19.5c.4-3.4 2.9-5.4 6.2-5.4s5.8 2 6.2 5.4M18.5 7.5v6M15.5 10.5h6"/></svg></button>
 <div class="ov" id="ovS" hidden>
   <div class="modal sheet" role="dialog" aria-modal="true" aria-labelledby="mtS">
     <div class="mh"><h3 id="mtS">Налаштування <button class="btn ghost sm" id="sClose" type="button" aria-label="Закрити">✕</button></h3><div class="sub2" id="sMail"></div></div>
     <div class="sbody">
+      <button class="srow" type="button" data-s="files" id="sFiles"><span class="srow-label"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.5h7l4.5 4.5v11a1.5 1.5 0 0 1-1.5 1.5H7A1.5 1.5 0 0 1 5.5 19V5A1.5 1.5 0 0 1 7 3.5z"/><path d="M14 3.5V8h4.5M8.5 13h7M8.5 16.5h7"/></svg>Файли графіків</span><span aria-hidden="true">›</span></button>
       <button class="srow" type="button" id="themeOpen"><span class="srow-label"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18V3Z"/></svg>Теми оформлення</span><span aria-hidden="true">›</span></button>
+      <button class="srow" type="button" id="mobileTestToggle" aria-pressed="false"><span class="srow-label"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v16H3zM3 9h18M8 4v5m8-5v5"/><path d="m8 15 2 2 5-5"/></svg>Тестовий календар</span><span id="mobileTestState">Вимкнено</span></button>
       <button class="srow" type="button" data-s="colors"><span class="srow-label"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18h1.2a2 2 0 0 0 1.4-3.4 1.6 1.6 0 0 1 1.1-2.7H18a3 3 0 0 0 3-3c0-5-4-8.9-9-8.9Z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7.5" r="1"/><circle cx="15" cy="8" r="1"/></svg>Кольори змін</span></button>
       <button class="srow admin-row" type="button" data-s="adm" id="sAdm" hidden><span class="srow-label"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 20 6v5c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6l8-3Z"/><path d="m9 12 2 2 4-4"/></svg>Адмін-панель</span></button>
       <button class="srow" type="button" data-s="data" id="sData"><span class="srow-label"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 14v6h16v-6"/></svg>Імпорт / Експорт</span></button>
