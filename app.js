@@ -88,16 +88,37 @@ function clockText(){return new Intl.DateTimeFormat('uk-UA',{timeZone:'Europe/Ky
 function updateLiveClock(){const el=$('liveClock');if(el)el.textContent=clockText();const big=$('idleClockDigits');if(big)big.textContent=clockText()}
 updateLiveClock();setInterval(updateLiveClock,1000);
 const idleClockOverlay=$('idleClockOverlay');document.body.appendChild(idleClockOverlay);
-$('liveClock').addEventListener('click',e=>{e.preventDefault();e.stopPropagation();const overlay=$('idleClockOverlay'),open=overlay.hidden;overlay.hidden=!open;overlay.classList.toggle('is-open',open);overlay.style.cssText=open?'position:fixed;inset:0;z-index:2147483647;display:grid;place-items:center;':'display:none;';updateLiveClock()});
-$('idleClockOverlay').addEventListener('click',e=>{if(e.target===$('idleClockOverlay')){e.currentTarget.hidden=true;e.currentTarget.classList.remove('is-open');e.currentTarget.style.display='none'}});
+function showIdleClock(open){const overlay=$('idleClockOverlay');overlay.hidden=!open;overlay.classList.toggle('is-open',open);overlay.style.cssText=open?'position:fixed;inset:0;z-index:2147483647;display:grid;place-items:center;':'display:none;';updateLiveClock();if(open&&wakeLockEnabled&&!wakeLockSentinel)acquireScreenWakeLock(false)}
+$('liveClock').addEventListener('click',e=>{e.preventDefault();e.stopPropagation();showIdleClock($('idleClockOverlay').hidden)});
+$('idleClockOverlay').addEventListener('click',e=>{if(e.target===$('idleClockOverlay'))showIdleClock(false)});
 const WAKE_LOCK_PREF_KEY='shifts.keepScreenAwake.v1';
 let wakeLockEnabled=false,wakeLockSentinel=null;
 try{wakeLockEnabled=localStorage.getItem(WAKE_LOCK_PREF_KEY)==='true'}catch{}
 function syncWakeLockButton(){const b=$('wakeLockBtn');b.classList.toggle('active',wakeLockEnabled);b.setAttribute('aria-pressed',String(wakeLockEnabled))}
 syncWakeLockButton();
-async function acquireScreenWakeLock(){if(!wakeLockEnabled||document.visibilityState!=='visible'||!('wakeLock'in navigator))return;try{wakeLockSentinel=await navigator.wakeLock.request('screen');wakeLockSentinel.addEventListener('release',()=>{wakeLockSentinel=null});}catch(_){wakeLockEnabled=false;try{localStorage.setItem(WAKE_LOCK_PREF_KEY,'false')}catch{}syncWakeLockButton();toast('Браузер не дозволив утримувати екран увімкненим.')}}
-$('wakeLockBtn').onclick=async()=>{if(wakeLockEnabled){wakeLockEnabled=false;try{localStorage.setItem(WAKE_LOCK_PREF_KEY,'false')}catch{}if(wakeLockSentinel){const lock=wakeLockSentinel;wakeLockSentinel=null;await lock.release()}syncWakeLockButton();return}if(!('wakeLock'in navigator)){toast('Цей браузер не підтримує режим утримання екрана.');return}wakeLockEnabled=true;try{localStorage.setItem(WAKE_LOCK_PREF_KEY,'true')}catch{}syncWakeLockButton();await acquireScreenWakeLock()};
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&wakeLockEnabled&&!wakeLockSentinel)acquireScreenWakeLock()});
+let wakeLockRetryTimer=0,wakeLockRetryDelay=1000,wakeLockRequestInFlight=false;
+function scheduleWakeLockRetry(){if(wakeLockRetryTimer||!wakeLockEnabled||document.visibilityState!=='visible')return;const delay=wakeLockRetryDelay;wakeLockRetryDelay=Math.min(wakeLockRetryDelay*2,30000);wakeLockRetryTimer=setTimeout(()=>{wakeLockRetryTimer=0;acquireScreenWakeLock(false)},delay)}
+async function acquireScreenWakeLock(reportFailure=true){
+  if(!wakeLockEnabled||document.visibilityState!=='visible'||!('wakeLock'in navigator))return;
+  if((wakeLockSentinel&&!wakeLockSentinel.released)||wakeLockRequestInFlight)return;
+  wakeLockRequestInFlight=true;
+  try{
+    const sentinel=await navigator.wakeLock.request('screen');
+    if(!wakeLockEnabled||document.visibilityState!=='visible'){await sentinel.release();return}
+    wakeLockSentinel=sentinel;wakeLockRetryDelay=1000;
+    if(wakeLockRetryTimer){clearTimeout(wakeLockRetryTimer);wakeLockRetryTimer=0}
+    sentinel.addEventListener('release',()=>{if(wakeLockSentinel===sentinel)wakeLockSentinel=null;if(wakeLockEnabled&&document.visibilityState==='visible')scheduleWakeLockRetry()},{once:true});
+  }catch(_){
+    wakeLockSentinel=null;
+    if(reportFailure){wakeLockEnabled=false;try{localStorage.setItem(WAKE_LOCK_PREF_KEY,'false')}catch{}syncWakeLockButton();toast('Браузер не дозволив утримувати екран увімкненим.')}
+    else scheduleWakeLockRetry();
+  }finally{wakeLockRequestInFlight=false}
+}
+$('wakeLockBtn').onclick=async()=>{if(wakeLockEnabled){wakeLockEnabled=false;try{localStorage.setItem(WAKE_LOCK_PREF_KEY,'false')}catch{}if(wakeLockRetryTimer){clearTimeout(wakeLockRetryTimer);wakeLockRetryTimer=0}if(wakeLockSentinel){const lock=wakeLockSentinel;wakeLockSentinel=null;await lock.release()}syncWakeLockButton();return}if(!('wakeLock'in navigator)){toast('Цей браузер не підтримує режим утримання екрана.');return}wakeLockEnabled=true;try{localStorage.setItem(WAKE_LOCK_PREF_KEY,'true')}catch{}syncWakeLockButton();await acquireScreenWakeLock()};
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&wakeLockEnabled&&!wakeLockSentinel)acquireScreenWakeLock(false);else if(document.visibilityState!=='visible'&&wakeLockRetryTimer){clearTimeout(wakeLockRetryTimer);wakeLockRetryTimer=0}});
+window.addEventListener('pageshow',()=>{if(wakeLockEnabled&&!wakeLockSentinel)acquireScreenWakeLock(false)});
+window.addEventListener('focus',()=>{if(wakeLockEnabled&&!wakeLockSentinel)acquireScreenWakeLock(false)});
+if(wakeLockEnabled)acquireScreenWakeLock(false);
 
 /* demo data (invented names) */
 function demoData(){
@@ -203,7 +224,7 @@ function renderPays(){
   const p=payDates(S.view),td=todayStr();
   const one=(cls,name,o)=>{const dt=S.view+'-'+pad(o.day);const dow=WD[dowOf(dt)];
     let rel='';if(td.slice(0,7)===S.view){const diff=o.day-(+td.slice(8));rel=diff===0?'сьогодні':diff>0?'через '+diff+' дн.':''}
-    return `<span class="pp ${cls}" title="${o.moved?'Припадає на вихідний, тому виплата в пʼятницю':'Виплата '+o.from+' числа'}"><b>${name}</b> ${dow} ${pad(o.day)}.${S.view.slice(5)}${rel?' <small>· '+rel+'</small>':''}</span>`};
+    return `<button type="button" class="pp ${cls}" data-pay-type="${cls}" data-pay-date="${dt}" aria-haspopup="true" aria-controls="payInfoPop" aria-expanded="false" title="${o.moved?'Припадає на вихідний, тому виплата в пʼятницю':'Виплата '+o.from+' числа'}"><b>${name}</b> ${dow} ${pad(o.day)}.${S.view.slice(5)}${rel?' <small>· '+rel+'</small>':''}</button>`};
   $('pays').innerHTML=one('sal','Зарплата',p.sal)+one('adv','Аванс',p.adv);
   if($('portraitPays'))$('portraitPays').innerHTML=$('pays').innerHTML;
 }
@@ -262,6 +283,19 @@ function showCalendarPayment(date,type){
   const periodStart=type==='sal'?16:1,periodEnd=type==='sal'?daysIn(result.sourceYM):15,period=pad(periodStart)+'.'+result.sourceYM.slice(5)+'–'+pad(periodEnd)+'.'+result.sourceYM.slice(5)+'.'+result.sourceYM.slice(0,4);
   centerToast(name+' — '+money(result.amount)+'\nЗа період '+period,'payment-toast');
 }
+function closeTopPayment(){const pop=$('payInfoPop');if(!pop||pop.hidden)return;pop.hidden=true;document.querySelectorAll('.pays [data-pay-type][aria-expanded="true"]').forEach(b=>b.setAttribute('aria-expanded','false'))}
+function showTopPayment(button){
+  const date=button.dataset.payDate,type=button.dataset.payType;if(!date||!type)return;
+  const name=type==='sal'?'Зарплата':'Аванс',result=paymentForDate(date,type),pop=$('payInfoPop');
+  if(!S.main)pop.innerHTML='<b>'+name+'</b><span>Оберіть основного фахівця, щоб побачити суму виплати.</span>';
+  else if(result.amount==null)pop.innerHTML='<b>'+name+'</b><span>Немає даних для розрахунку за '+monthName(result.sourceYM).toLowerCase()+'.</span>';
+  else{const periodStart=type==='sal'?16:1,periodEnd=type==='sal'?daysIn(result.sourceYM):15,period=pad(periodStart)+'.'+result.sourceYM.slice(5)+'–'+pad(periodEnd)+'.'+result.sourceYM.slice(5)+'.'+result.sourceYM.slice(0,4);pop.innerHTML='<b>'+name+' — '+money(result.amount)+'</b><span>За період '+period+'</span>'}
+  const r=button.getBoundingClientRect(),w=Math.min(r.width,window.innerWidth-16),left=Math.max(8,Math.min(r.left,window.innerWidth-w-8));
+  pop.style.width=w+'px';pop.style.left=left+'px';pop.style.top=Math.min(r.bottom+8,window.innerHeight-100)+'px';pop.hidden=false;
+  document.querySelectorAll('.pays [data-pay-type][aria-expanded="true"]').forEach(b=>b.setAttribute('aria-expanded','false'));button.setAttribute('aria-expanded','true');
+}
+document.addEventListener('click',e=>{const button=e.target.closest('.pays [data-pay-type]');if(button){e.preventDefault();if(button.getAttribute('aria-expanded')==='true'){closeTopPayment()}else showTopPayment(button);return}if(!e.target.closest('#payInfoPop'))closeTopPayment()});
+window.addEventListener('resize',closeTopPayment);window.addEventListener('scroll',closeTopPayment,true);
 function renderSalary(){
   syncMonthPayInputs();$('curLbl').textContent=CURS[S.cur][0];$('qbChk').checked=!!S.qb[S.view];
   const rank=RANKS.find(r=>r.id===currentPayRank())||RANKS[0],otPct=overtimeRankPct(S.view);
@@ -708,8 +742,8 @@ document.addEventListener('click',e=>{if(!e.target.closest('#monthTitle,#monthPi
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){$('monthPickerPop').hidden=true;$('monthTitle').setAttribute('aria-expanded','false');$('chartMonthPop').hidden=true;$('chartMonthButton').setAttribute('aria-expanded','false')}});
 $('overviewTable').addEventListener('dblclick',async e=>{const target=e.target.closest('tr[data-overview-person] .overview-copy-name');if(!target)return;const name=target.textContent.trim();if(!name)return;target.classList.remove('copy-feedback');void target.offsetWidth;target.classList.add('copy-feedback');try{if(navigator.clipboard?.writeText)await navigator.clipboard.writeText(name);else{const input=document.createElement('textarea');input.value=name;input.style.position='fixed';input.style.opacity='0';document.body.append(input);input.select();if(!document.execCommand('copy'))throw new Error('copy failed');input.remove()}toast('ПІБ скопійовано')}catch(_){toast('Не вдалося скопіювати ПІБ')}});
 $('todayBtn').onclick=()=>go(todayStr().slice(0,7));
-$('grid').addEventListener('click',e=>{const payment=e.target.closest('.cell[data-pay-type]');if(payment){showCalendarPayment(payment.dataset.payDate,payment.dataset.payType);return}const c=e.target.closest('[data-go]');if(c)go(c.dataset.go)});
-$('grid').addEventListener('keydown',e=>{if(e.key!=='Enter'&&e.key!==' ')return;const payment=e.target.closest('.cell[data-pay-type]');if(!payment)return;e.preventDefault();showCalendarPayment(payment.dataset.payDate,payment.dataset.payType)});
+$('grid').addEventListener('click',e=>{const payment=e.target.closest('.cell[data-pay-type]');if(payment){if(matchMedia('(max-width:760px)').matches)showCalendarPayment(payment.dataset.payDate,payment.dataset.payType);return}const c=e.target.closest('[data-go]');if(c)go(c.dataset.go)});
+$('grid').addEventListener('keydown',e=>{if(e.key!=='Enter'&&e.key!==' ')return;const payment=e.target.closest('.cell[data-pay-type]');if(!payment||!matchMedia('(max-width:760px)').matches)return;e.preventDefault();showCalendarPayment(payment.dataset.payDate,payment.dataset.payType)});
 $('grid').addEventListener('wheel',e=>{
   if(Math.abs(e.deltaY)<25)return;
   e.preventDefault();
