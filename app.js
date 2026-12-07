@@ -55,7 +55,7 @@ function parseGrid(rows){
 const MONTHS=['січень','лютий','березень','квітень','травень','червень','липень','серпень','вересень','жовтень','листопад','грудень'];
 const MON3=['січ','лют','бер','кві','тра','чер','лип','сер','вер','жов','лис','гру'];
 const WD=['НД','ПН','ВТ','СР','ЧТ','ПТ','СБ'];
-const RANKS=[{id:'intern',label:'Стажер',pct:0},{id:'spec',label:'Фахівець',pct:10},{id:'spec2',label:'Фахівець 2 розряд',pct:22},{id:'spec3',label:'Фахівець 3 розряд',pct:35}];
+const RANKS=[{id:'intern',label:'Стажер',pct:0},{id:'spec',label:'Фахівець',pct:0},{id:'spec2',label:'Фахівець 2 розряд',pct:12},{id:'spec3',label:'Фахівець 3 розряд',pct:25}];
 const validPayMonth=ym=>/^\d{4}-(0[1-9]|1[0-2])$/.test(ym||'');
 function monthPayValue(map,ym,fallback){if(Object.prototype.hasOwnProperty.call(map||{},ym))return map[ym];const prev=Object.keys(map||{}).filter(k=>validPayMonth(k)&&k<ym).sort().pop();return prev?map[prev]:fallback}
 function currentPayRate(ym=S.view){return Number(monthPayValue(S.rateByMonth,ym,S.demo?140:96))}
@@ -245,7 +245,9 @@ function shiftEndTime(c,p){
 /* overtime */
 const parseT=s=>{if(!s)return null;const [h,m]=s.split(':').map(Number);return h*60+m};
 const ivMin=iv=>{const a=parseT(iv.a),b=parseT(iv.b);if(a==null||b==null||a===b)return 0;return (b-a+1440)%1440};
-const otHours=e=>Math.round(e.iv.reduce((s,iv)=>s+ivMin(iv),0)/60*100)/100;
+const otIntervalHours=e=>Math.round(e.iv.reduce((s,iv)=>s+ivMin(iv),0)/60*100)/100;
+const otDeduct=e=>{const value=Number(e?.deduct);return Math.min(otIntervalHours(e),Number.isFinite(value)?Math.max(0,value):0)};
+const otHours=e=>Math.round(Math.max(0,otIntervalHours(e)-otDeduct(e))*100)/100;
 const parseX=v=>{const n=parseFloat(String(v).replace(',','.').replace(/[^\d.]/g,''));return isFinite(n)&&n>0?n:1};
 const otMoney=(e,ym=S.view)=>otHours(e)*currentPayRate(ym)*parseX(e.x)*(1+overtimeRankPct(ym)/100);
 function refreshOTCalculator(prefer=''){
@@ -266,11 +268,11 @@ function calcPay(ym=S.view){
   const f=fileOf(ym),p=f&&S.main?f.map.get(S.main):null;if(!p)return null;
   let h1=0,h2=0,n1=0,n2=0;
   for(let d=1;d<=daysIn(ym);d++){const c=p.sh[ym+'-'+pad(d)];if(c&&c.k==='work'){const h=shiftHours(c,p);if(d<=15){h1+=h;n1++}else{h2+=h;n2++}}}
-  const r=currentPayRate(ym),base1=h1*r,base2=h2*r,pct=(RANKS.find(x=>x.id===currentPayRank(ym))||RANKS[0]).pct,bonus=(base1+base2)*pct/100;
+  const r=currentPayRate(ym),base1=h1*r,base2=h2*r,rank=currentPayRank(ym),rankPct=(RANKS.find(x=>x.id===rank)||RANKS[0]).pct,eligibleForMotivation=rank!=='intern',motivationBasePct=eligibleForMotivation?10:0,motivationPayPct=eligibleForMotivation?8.5:0,allShiftBase=base1+base2,motivation=allShiftBase*motivationPayPct/100,rankBonus=allShiftBase*rankPct/100,bonus=motivation+rankBonus;
   let oh=0,om=0;otDates(ym).forEach(d=>{oh+=otHours(S.ot[d]);om+=otMoney(S.ot[d],d.slice(0,7))});
   let qs=0,qh=0;for(let d=1;d<=daysIn(ym);d++){const k=ym+'-'+pad(d),v=chTotal(CH()[k]);if(v){const hh=dayHours(k);if(hh>0){qs+=v;qh+=hh}}}
   const qOn=!!S.qb[ym],qAvg=qh?qs/qh:0,qExtra=qOn&&qAvg>9?qs-9*qh:0,qMoney=qExtra*QB;
-  return {h1,h2,n1,n2,base1,base2,pct,bonus,oh,om,otRankPct:overtimeRankPct(ym),qOn,qAvg,qExtra,qMoney,sal:base2+bonus+om+qMoney,adv:base1,total:base1+base2+bonus+om+qMoney};
+  return {h1,h2,n1,n2,base1,base2,allShiftBase,motivationBasePct,motivationPayPct,motivation,rankPct,rankBonus,bonus,oh,om,otRankPct:overtimeRankPct(ym),qOn,qAvg,qExtra,qMoney,sal:base2+bonus+om+qMoney,adv:base1,total:base1+base2+bonus+om+qMoney};
 }
 function paymentForDate(date,type){
   const ym=date.slice(0,7),sourceYM=type==='sal'?previousYM(ym):ym,c=calcPay(sourceYM);
@@ -298,7 +300,6 @@ document.addEventListener('click',e=>{const button=e.target.closest('.pays [data
 window.addEventListener('resize',closeTopPayment);window.addEventListener('scroll',closeTopPayment,true);
 function renderSalary(){
   syncMonthPayInputs();$('curLbl').textContent=CURS[S.cur][0];$('qbChk').checked=!!S.qb[S.view];
-  const rank=RANKS.find(r=>r.id===currentPayRank())||RANKS[0],otPct=overtimeRankPct(S.view);
   const who=S.main?short(S.main):'';$('payWho').textContent=who?'для: '+who:'';
   const c=calcPay(),pd=payDates(S.view),last=daysIn(S.view);
   if(!S.main){$('payCalc').innerHTML='<p class="empty-note">Оберіть основного користувача (★ у списку «Люди»), і тут з’явиться розрахунок.</p>';return}
@@ -309,7 +310,8 @@ function renderSalary(){
    `<div class="pr"><div><b>Зміни 1–15</b><small>${c.n1} змін · ${fmtH(c.h1)}</small></div><span>${money(c.base1)}</span></div>
     <div class="pr sum"><div><b>Аванс</b><small>виплата ${fdm(S.view,pd.adv)}</small></div><span>${money(c.adv)}</span></div>
     <div class="pr"><div><b>Зміни 16–${last}</b><small>${c.n2} змін · ${fmtH(c.h2)}</small></div><span>${money(c.base2)}</span></div>
-    <div class="pr"><div><b>Премія ${c.pct}%</b><small>від усіх змін місяця (${money(c.base1+c.base2)})</small></div><span>${money(c.bonus)}</span></div>
+    <div class="pr"><div><b>Мотивація ${c.motivationBasePct}%</b><small>до виплати ${fmtN(c.motivationPayPct)}% від усіх змін (${money(c.allShiftBase)})</small></div><span>${money(c.motivation)}</span></div>
+    <div class="pr"><div><b>Розряд ${c.rankPct}%</b><small>від усіх змін місяця (${money(c.allShiftBase)})</small></div><span>${money(c.rankBonus)}</span></div>
     <div class="pr"><div><b>Переробка</b><small>${fmtH(c.oh)} ${c.otRankPct?`+${c.otRankPct}% за розряд`:'без доплати за розряд'}</small></div><span>${money(c.om)}</span></div>
     ${c.qOn?`<div class="pr"><div><b>Доплата за кількісний</b><small>середнє ${fmtN(c.qAvg)} чат/год${c.qAvg>9?` · +${fmtN(c.qExtra)} чатів × ${QB}`:' · потрібно понад 9'}</small></div><span>${money(c.qMoney)}</span></div>`:''}
     <div class="pr sum"><div><b>Зарплата</b><small>виплата ${fdm(nextYM(S.view),payDates(nextYM(S.view)).sal)}</small></div><span>${money(c.sal)}</span></div>
@@ -580,7 +582,7 @@ function endOpts(iv){
   for(let k=1;k<=12;k++){const t=(m+k*60)%1440,s=pad(Math.floor(t/60))+':'+pad(t%60);o+=`<option value="${s}"${s===iv.b?' selected':''}>${s} · +${k} год</option>`}
   return o;
 }
-const otExpandedDays=new Set(),ftExpandedDays=new Set(),otCollapsedDays=new Set(),ftCollapsedDays=new Set();
+const otExpandedDays=new Set(),ftExpandedDays=new Set(),otCollapsedDays=new Set(),ftCollapsedDays=new Set(),otDeductOpenDays=new Set();
 function renderOT(){
   const rank=RANKS.find(r=>r.id===currentPayRank(S.view))||RANKS[0],otPct=overtimeRankPct(S.view);
   $('otRankInfoBtn').hidden=false;
@@ -591,7 +593,8 @@ function renderOT(){
   $('otList').innerHTML=ds.length?ds.map(d=>{const e=S.ot[d];
     const ivs=e.iv.map((iv,i)=>`<span class="iv"><input type="time" id="ot-${d}-a${i}" data-a="${i}" value="${iv.a}" aria-label="Початок"><span>–</span><select id="ot-${d}-b${i}" data-b="${i}" aria-label="Кінець, кратно годині"${iv.a?'':' disabled'}>${endOpts(iv)}</select><button type="button" data-ivdel="${i}" aria-label="Прибрати інтервал">✕</button></span>`).join('');
     const toggleable=true,collapsed=otCollapsedDays.has(d)||(d<todayStr()&&!otExpandedDays.has(d));
-    return `<div class="otr ot-entry${toggleable?' ot-toggleable':''}${collapsed?' ot-collapsed':''}" data-d="${d}" aria-expanded="${!collapsed}"><div class="otd"><b>${+d.slice(8)}</b><small>${WD[dowOf(d)]}</small></div><div class="otres"><div class="oth" data-h>${fmtH(otHours(e))}</div><div class="otm" data-m>${money(otMoney(e,d.slice(0,7)))}</div></div><label class="otx">×<input type="text" inputmode="decimal" id="otx-${d}" data-x value="${esc(e.x)}" aria-label="Кратність тарифу"></label><button class="btn ghost sm otdel delete-icon" type="button" data-otdel aria-label="Видалити день" title="Видалити"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M5.5 7l1 13h11l1-13M9 7V4h6v3"/></svg></button><div class="otfoot"><div class="ivs">${ivs}<button class="btn ghost sm" type="button" data-ivadd>+ інтервал</button></div></div></div>`}).join(''):'<p class="empty-note">Перепрацювань за цей місяць ще немає.</p>';
+    const deduct=otDeduct(e),editOpen=otDeductOpenDays.has(d);
+    return `<div class="otr ot-entry${toggleable?' ot-toggleable':''}${collapsed?' ot-collapsed':''}" data-d="${d}" aria-expanded="${!collapsed}"><div class="otd"><b>${+d.slice(8)}</b><small>${WD[dowOf(d)]}</small></div><div class="otres"><div class="oth" data-h>${fmtH(otHours(e))}</div><div class="otm" data-m>${money(otMoney(e,d.slice(0,7)))}</div></div><label class="otx">×<input type="text" inputmode="decimal" id="otx-${d}" data-x value="${esc(e.x)}" aria-label="Кратність тарифу"></label><button class="btn ghost sm otdel delete-icon" type="button" data-otdel aria-label="Видалити день" title="Видалити"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M5.5 7l1 13h11l1-13M9 7V4h6v3"/></svg></button><div class="otfoot"><div class="ivs">${ivs}<div class="ot-iv-actions"><button class="btn ghost sm" type="button" data-ivadd>+ інтервал</button>${deduct?`<small class="ot-deduct-summary">Не зараховано ${fmtN(deduct)} год</small>`:''}<button class="btn ghost sm ot-deduct-button" type="button" data-otedit aria-label="Редагувати незараховані години" title="Редагувати незараховані години" aria-expanded="${editOpen}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 5 5 5M4 20l4.5-1 11-11a2.1 2.1 0 0 0-3-3l-11 11L4 20Z"/></svg></button></div></div><div class="ot-deduct-editor" ${editOpen?'':'hidden'}><label>Не зараховано, год<input type="number" data-ot-deduct min="0" step="0.5" value="${deduct}" aria-label="Незараховані години"></label></div></div></div>`}).join(''):'<p class="empty-note">Перепрацювань за цей місяць ще немає.</p>';
   refreshOT();
 }
 function refreshOT(){
@@ -813,7 +816,7 @@ $('colReset').onclick=()=>{S.colors={};renderColors();renderCal()};
 $('days').addEventListener('input',e=>{const f=e.target.dataset.f;if(!f)return;const date=e.target.closest('.d').dataset.date;setChat(date,f,e.target.value);refreshChats();renderCal();renderToday()});
 
 /* settings + rate + rank */
-$('rank').innerHTML=RANKS.map(r=>`<option value="${r.id}">${r.label} · ${r.pct}%</option>`).join('');
+$('rank').innerHTML=RANKS.map(r=>`<option value="${r.id}">${r.label}${r.pct?` · ${r.pct}%`:''}</option>`).join('');
 $('rate').addEventListener('input',e=>{S.rate=e.target.value===''?0:Math.max(0,parseFloat(e.target.value)||0);S.rateByMonth[S.view]=S.rate;saveMeta();refreshOT();renderSalary()});
 $('otCard').addEventListener('input',e=>{
   if(e.target.value.trim()==='')return;
@@ -860,9 +863,12 @@ $('otList').addEventListener('input',e=>{
   else return;
   saveMeta();afterOtChange();
 });
+$('otList').addEventListener('input',e=>{const inp=e.target.closest('[data-ot-deduct]');if(!inp)return;const row=inp.closest('.otr'),ent=row&&S.ot[row.dataset.d];if(!ent)return;const value=Number(inp.value);ent.deduct=Number.isFinite(value)?Math.max(0,value):0;saveMeta();refreshOT();renderCal();renderSalary()});
+$('otList').addEventListener('wheel',e=>{const inp=e.target.closest('[data-ot-deduct]');if(!inp)return;e.preventDefault();const current=parseFloat(String(inp.value||'0').replace(',','.'))||0,base=Math.round(current*2)/2,next=Math.max(0,base+(e.deltaY<0?0.5:-0.5));inp.value=String(next);inp.dispatchEvent(new Event('input',{bubbles:true}))},{passive:false});
 $('otList').addEventListener('click',e=>{
   const row=e.target.closest('.otr');if(!row)return;const d=row.dataset.d,ent=S.ot[d];
-  if(e.target.closest('[data-otdel]')){delete S.ot[d];saveMeta();renderOT();renderCal();renderSalary();return}
+  if(e.target.closest('[data-otdel]')){delete S.ot[d];otDeductOpenDays.delete(d);saveMeta();renderOT();renderCal();renderSalary();return}
+  if(e.target.closest('[data-otedit]')){if(otDeductOpenDays.has(d))otDeductOpenDays.delete(d);else otDeductOpenDays.add(d);renderOT();return}
   if(e.target.closest('[data-ivadd]')){ent.iv.push({a:'',b:''});saveMeta();renderOT();const i=ent.iv.length-1;$('ot-'+d+'-a'+i).focus();return}
   const dl=e.target.closest('[data-ivdel]');if(dl){ent.iv.splice(+dl.dataset.ivdel,1);saveMeta();renderOT();renderCal();renderSalary();return}
   if(e.target.closest('input,select,button,label,a'))return;

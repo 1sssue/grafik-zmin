@@ -448,6 +448,15 @@ main.wrap>.layout{flex:1 1 0;min-height:0;height:auto}
 .otfoot{justify-content:space-between;align-items:center}
 .otfoot .ivs{flex:1 1 auto}
 .otfoot .otx{margin-left:auto}
+.otfoot{position:relative}
+.ot-iv-actions{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%}
+.ot-deduct-button{box-sizing:border-box;display:grid!important;place-items:center;flex:0 0 34px;width:34px;min-width:34px;height:34px;min-height:34px;padding:0!important;border-radius:8px}
+.ot-deduct-button svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.ot-deduct-summary{margin-left:auto;color:var(--muted);font-size:11px;line-height:1.2;white-space:nowrap}
+.ot-deduct-editor{position:absolute;right:0;bottom:calc(100% + 6px);z-index:5;min-width:210px;padding:10px;border:1px solid var(--line-strong);border-radius:10px;background:var(--surface);box-shadow:0 8px 24px rgba(15,23,42,.18)}
+.ot-deduct-editor[hidden]{display:none!important}
+.ot-deduct-editor label{display:flex;align-items:center;justify-content:space-between;gap:10px;color:var(--fg);font-size:12px;font-weight:600;white-space:nowrap}
+.ot-deduct-editor input{box-sizing:border-box;width:92px;height:34px;padding:0 8px;border:1px solid var(--line-strong);border-radius:8px;background:var(--surface-2);color:var(--fg);font:600 13px var(--font-body);font-variant-numeric:tabular-nums}
 .ftmodal{overflow:visible}
 .ftadd{position:relative;display:flex;justify-content:flex-end}
 #ftPop{z-index:70}
