@@ -156,13 +156,19 @@
     <header class="overview-head">
       <div class="overview-title"><h2 id="overviewTitle">Огляд змін</h2><span class="sub2" id="overviewRange"></span></div>
       <button class="btn ghost sm" id="overviewClose" type="button" aria-label="Закрити огляд">✕</button>
-      <div class="overview-filters"><input class="search" id="overviewSearch" type="search" placeholder="Знайти фахівця" autocomplete="off"><select class="search" id="overviewGroup" aria-label="Фільтр за групою"><option value="">Усі групи</option></select></div>
+      <div class="overview-filters"><input class="search" id="overviewSearch" type="search" placeholder="Знайти фахівця" autocomplete="off"><div class="overview-group-control"><select class="search" id="overviewGroup" aria-label="Фільтр за групою"><option value="">Усі групи</option></select><button class="btn overview-group-manager-btn" id="overviewGroupManagerBtn" type="button" aria-label="Керівники груп" title="Налаштувати керівників груп" aria-expanded="false" aria-controls="overviewLeaderManager" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h9M19 6h1M4 12h3M13 12h7M4 18h11M21 18h-1"/><circle cx="16" cy="6" r="2.2"/><circle cx="10" cy="12" r="2.2"/><circle cx="18" cy="18" r="2.2"/></svg></button></div></div>
     </header>
 <div class="idle-clock-overlay" id="idleClockOverlay" hidden role="dialog" aria-label="Поточний час"><time id="idleClockDigits">00:00:00</time></div>
     <div class="overview-scroll" id="overviewScroll"><div id="overviewTable"></div></div>
     <footer class="overview-footer"><button class="btn overview-arrow" id="overviewPrev" type="button" aria-label="Попередні дні"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 5-7 7 7 7"/></svg></button><div class="overview-date-wrap" id="overviewDateWrap"><button class="btn overview-date-button" id="overviewDateBtn" type="button" aria-haspopup="true" aria-expanded="false"></button><div class="pop overview-date-pop" id="overviewDatePop" hidden></div></div><button class="btn overview-arrow" id="overviewNext" type="button" aria-label="Наступні дні"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 5 7 7-7 7"/></svg></button></footer>
   </section>
 </div>
+
+<section class="overview-leader-manager" id="overviewLeaderManager" role="dialog" aria-label="Прив’язка керівників до груп" hidden>
+  <header><div><b>Керівники груп</b><small>Прив’язки спільні для всіх користувачів</small></div><button class="btn overview-group-manager-btn" id="overviewLeaderManagerClose" type="button" aria-label="Закрити">×</button></header>
+  <div class="overview-leader-rows" id="overviewLeaderRows"></div>
+  <footer><button class="btn sm" id="overviewLeaderCancel" type="button">Скасувати</button><button class="btn primary sm" id="overviewLeaderSave" type="button">Зберегти</button></footer>
+</section>
 
 <!-- people -->
 <div class="ov" id="ov" hidden>

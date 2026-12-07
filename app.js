@@ -474,14 +474,47 @@ function overviewDayCell(person,date){
 }
 let overviewCenter=todayStr();
 let overviewCalendarMonth=overviewCenter.slice(0,7);
+let overviewGroupLeaderMap={},overviewLeaderDraft={},overviewLeaderMapWarningShown=false;
+const overviewGroupName=value=>{const raw=String(value||'Без групи').trim(),m=raw.match(/^(.*?)\s*\(\s*керівник\s+[^)]*\)$/i);return (m?m[1]:raw).trim()||'Без групи'};
+const overviewGroupKey=value=>overviewGroupName(value).replace(/\s+/g,' ').toLocaleLowerCase('uk');
 function overviewGroupInfo(value,leaders=[]){
-  const raw=value||'Без групи',m=raw.match(/^(.*?)\s*\(\s*керівник\s+([^)]*)\s*\)$/i),name=(m?m[1]:raw).trim();
+  const raw=value||'Без групи',m=raw.match(/^(.*?)\s*\(\s*керівник\s+([^)]*)\s*\)$/i),name=overviewGroupName(raw);
   const requested=(m?m[2]:'').toLocaleLowerCase('uk').split(/\s+/).filter(Boolean);
-  const groupNo=Number(name.match(/група\s*(\d+)/i)?.[1]||0);
-  const byOrder=groupNo>0&&groupNo<=7?leaders[groupNo-1]?.name:'';
   const matched=requested.length?leaders.find(p=>requested.every(token=>p.name.toLocaleLowerCase('uk').split(/\s+/).includes(token)))?.name:'';
-  const fullName=byOrder||matched|| (m?m[2].trim():'');
+  const fullName=overviewGroupLeaderMap[overviewGroupKey(name)]||matched||(m?m[2].trim():'');
   return {name,leader:fullName,label:fullName?`${name} · керівник: ${fullName}`:name};
+}
+function overviewGroupCatalog(){
+  const groups=new Map();Object.values(S.files||{}).forEach(f=>(f.data?.people||[]).forEach(p=>{const name=overviewGroupName(p.group);if(name.toLocaleLowerCase('uk')!=='керівники груп')groups.set(overviewGroupKey(name),name)}));
+  return [...groups.entries()].sort((a,b)=>a[1].localeCompare(b[1],'uk')).map(([key,name])=>({key,name}));
+}
+function overviewLeaderCatalog(){
+  const leaders=new Map();Object.values(S.files||{}).forEach(f=>(f.data?.people||[]).forEach(p=>{if(p.isLeader||(p.group||'').toLocaleLowerCase('uk')==='керівники груп')leaders.set(p.name,p.name)}));
+  return [...leaders.values()].sort((a,b)=>a.localeCompare(b,'uk'));
+}
+async function loadOverviewGroupLeaders(){
+  if(!sb||!ME)return;const{data,error}=await sb.from('shared_overview_group_leaders').select('group_key,group_name,leader_name');
+  if(error){if(!overviewLeaderMapWarningShown){overviewLeaderMapWarningShown=true;toast('Не вдалося завантажити прив’язки керівників. Запустіть supabase/shared_overview_group_leaders.sql у Supabase SQL Editor.')}return}
+  overviewLeaderMapWarningShown=false;overviewGroupLeaderMap=Object.fromEntries((data||[]).map(r=>[r.group_key,r.leader_name]));
+  if(!$('ovOverview').hidden)renderOverview();
+}
+function renderOverviewLeaderManager(){
+  const groups=overviewGroupCatalog(),leaders=overviewLeaderCatalog();
+  $('overviewLeaderRows').innerHTML=groups.map(({key,name})=>{const current=overviewLeaderDraft[key]||overviewGroupLeaderMap[key]||'',missing=current&&!leaders.includes(current)?`<option value="${esc(current)}" selected>${esc(current)} (поточний)</option>`:'';return `<label class="overview-leader-row"><span>${esc(name)}</span><select data-overview-leader="${esc(key)}" data-group-name="${esc(name)}"><option value="">Не призначено</option>${missing}${leaders.map(person=>`<option value="${esc(person)}"${current===person?' selected':''}>${esc(person)}</option>`).join('')}</select></label>`}).join('')||'<p class="overview-leader-empty">У завантажених графіках не знайдено груп.</p>';
+}
+function openOverviewLeaderManager(){
+  overviewLeaderDraft={...overviewGroupLeaderMap};renderOverviewLeaderManager();const btn=$('overviewGroupManagerBtn'),pop=$('overviewLeaderManager'),r=btn.getBoundingClientRect(),w=Math.min(440,window.innerWidth-24),left=Math.max(12,Math.min(r.right-w,window.innerWidth-w-12));
+  const roomBelow=window.innerHeight-r.bottom-20,roomAbove=r.top-20,placeAbove=roomBelow<260&&roomAbove>roomBelow;pop.style.maxHeight=Math.max(180,Math.min(680,placeAbove?roomAbove:roomBelow))+'px';
+  pop.style.left=left+'px';pop.style.top=(placeAbove?Math.max(12,r.top-pop.style.maxHeight.replace('px','')-8):r.bottom+8)+'px';pop.hidden=false;btn.setAttribute('aria-expanded','true');
+}
+function closeOverviewLeaderManager(){$('overviewLeaderManager').hidden=true;$('overviewGroupManagerBtn').setAttribute('aria-expanded','false')}
+async function saveOverviewLeaderMappings(){
+  if(!ME||ME.role!=='admin'||!sb)return;const btn=$('overviewLeaderSave'),changes=[];
+  $('overviewLeaderRows').querySelectorAll('[data-overview-leader]').forEach(el=>{const key=el.dataset.overviewLeader,name=el.dataset.groupName,next=el.value||'',prev=overviewGroupLeaderMap[key]||'';if(next!==prev)changes.push({key,name,next})});
+  if(!changes.length){closeOverviewLeaderManager();return}btn.disabled=true;
+  try{for(const c of changes){const result=c.next?await sb.from('shared_overview_group_leaders').upsert({group_key:c.key,group_name:c.name,leader_name:c.next,updated_by:ME.id,updated_at:new Date().toISOString()},{onConflict:'group_key'}):await sb.from('shared_overview_group_leaders').delete().eq('group_key',c.key);if(result.error)throw result.error}
+    await loadOverviewGroupLeaders();toast('Прив’язки керівників збережено для всіх користувачів.');closeOverviewLeaderManager();renderOverview();
+  }catch(error){await loadOverviewGroupLeaders();toast('Не вдалося зберегти прив’язки керівників: '+(error.message||'перевірте SQL-міграцію.'))}finally{btn.disabled=false}
 }
 function renderOverview(){
   const center=overviewCenter||todayStr(),mobileOverview=matchMedia('(max-width:760px)').matches,dates=mobileOverview?[center]:[addDays(center,-1),center,addDays(center,1)],people=peopleSource();
@@ -490,6 +523,7 @@ function renderOverview(){
   $('overviewRange').textContent=dates.map(d=>new Date(d+'T12:00:00').toLocaleDateString('uk-UA',{day:'numeric',month:'short'})).join(' · ');
   const groups=[...new Set(people.map(p=>p.group||'Без групи'))],prevGroup=$('overviewGroup').value;
   $('overviewGroup').innerHTML='<option value="">Усі групи</option>'+groups.map(g=>`<option value="${esc(g)}">${esc(overviewGroupInfo(g,leaders).label)}</option>`).join('');
+  $('overviewGroupManagerBtn').hidden=!ME||ME.role!=='admin';
   if(groups.includes(prevGroup))$('overviewGroup').value=prevGroup;
   const q=$('overviewSearch').value.trim().toLocaleLowerCase('uk'),group=$('overviewGroup').value;
   const rows=people.filter(p=>!group||(p.group||'Без групи')===group),matches=rows.filter(p=>q&&p.name.toLocaleLowerCase('uk').includes(q));
@@ -700,6 +734,13 @@ function renderOverviewDatePop(){
 }
 function showOverview(){overviewCenter=todayStr();overviewCalendarMonth=overviewCenter.slice(0,7);$('overviewSearch').value='';$('overviewGroup').value='';$('overviewDatePop').hidden=true;$('overviewDateBtn').setAttribute('aria-expanded','false');renderOverview();$('ovOverview').hidden=false;$('overviewSearch').focus()}
 $('overviewOpen').addEventListener('click',showOverview);
+$('overviewGroupManagerBtn').addEventListener('click',()=>{if($('overviewLeaderManager').hidden)openOverviewLeaderManager();else closeOverviewLeaderManager()});
+$('overviewLeaderManagerClose').addEventListener('click',closeOverviewLeaderManager);
+$('overviewLeaderCancel').addEventListener('click',closeOverviewLeaderManager);
+$('overviewLeaderSave').addEventListener('click',saveOverviewLeaderMappings);
+$('overviewLeaderRows').addEventListener('change',e=>{const sel=e.target.closest('[data-overview-leader]');if(sel)overviewLeaderDraft[sel.dataset.overviewLeader]=sel.value});
+document.addEventListener('click',e=>{if(!$('overviewLeaderManager').hidden&&!e.target.closest('#overviewLeaderManager,#overviewGroupManagerBtn'))closeOverviewLeaderManager()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeOverviewLeaderManager()});
 $('mOverview').addEventListener('click',showOverview);
 $('overviewClose').addEventListener('click',closeOverview);
 $('ovOverview').addEventListener('click',e=>{if(e.target===$('ovOverview'))closeOverview()});
@@ -965,7 +1006,7 @@ async function loadSharedSchedules(){
   else initDemo();
   _sm();renderAll();if(!$('ov3').hidden)renderFiles();
 }
-let sharedRefreshTimer=0;async function refreshSharedSchedules(){if(!ME)return;await loadSharedSchedules();await loadScheduleSource();if(!$('ov3').hidden)renderFiles()}
+let sharedRefreshTimer=0;async function refreshSharedSchedules(){if(!ME)return;await loadSharedSchedules();await loadOverviewGroupLeaders();await loadScheduleSource();if(!$('ov3').hidden)renderFiles()}
 function applyCloud(d){clearLocal();lsSet(LS,d.meta);Object.keys(d.files||{}).forEach(k=>lsSet(LF+k,d.files[k]));S=freshS();load();initializeMonthPaySettings();renderAll()}
 const gMsg=t=>$('gMsg').textContent=t;
 const setAppLoading=on=>{$('webLoading').hidden=!on;$('mobileLoading').hidden=!on;$('topLoadingActions').hidden=!on;$('topMailSlot').hidden=!on};
@@ -996,7 +1037,7 @@ async function enter(user){
   if(st&&st.data&&st.data.meta)applyCloud(st.data);
   READY=true;if(!(st&&st.data&&st.data.meta))cloudPush();
   $('gate').hidden=true;setAppLoading(false);$('meMail').textContent=ME.email;$('meMail').hidden=false;$('outBtn').hidden=false;
-  $('admBtn').hidden=ME.role!=='admin';$('dataBtn').hidden=false;$('ftOpen').hidden=!(ME.role==='admin'||ME.can_free_time);renderFiles();loadScheduleSource().catch(e=>toast('Не вдалося прочитати налаштування джерела: '+e.message));if(sharedRefreshTimer)clearInterval(sharedRefreshTimer);sharedRefreshTimer=setInterval(()=>{if(document.visibilityState==='visible')refreshSharedSchedules()},60000);loadSharedSchedules().catch(e=>toast('Не вдалося оновити спільні графіки: '+e.message));if(location.hash==='#data')$('dataBtn').click();else if(location.hash==='#admin'&&ME.role==='admin')$('admBtn').click();
+  $('admBtn').hidden=ME.role!=='admin';$('dataBtn').hidden=false;$('ftOpen').hidden=!(ME.role==='admin'||ME.can_free_time);renderFiles();loadScheduleSource().catch(e=>toast('Не вдалося прочитати налаштування джерела: '+e.message));if(sharedRefreshTimer)clearInterval(sharedRefreshTimer);sharedRefreshTimer=setInterval(()=>{if(document.visibilityState==='visible')refreshSharedSchedules()},60000);loadSharedSchedules().catch(e=>toast('Не вдалося оновити спільні графіки: '+e.message));loadOverviewGroupLeaders().catch(e=>toast('Не вдалося оновити прив’язки керівників: '+e.message));if(location.hash==='#data')$('dataBtn').click();else if(location.hash==='#admin'&&ME.role==='admin')$('admBtn').click();
 }
 let signingOut=false;
 async function signOutUser(){
