@@ -931,6 +931,13 @@ addEventListener('drop',e=>{if(!ME||ME.role!=='admin')return;e.preventDefault();
 const NORM=7.5,QB=7;
 const nrate=ym=>S.qb[ym]?9:7.5;
 const fmtN=v=>(Math.round(v*10)/10).toString().replace('.',',');
+function todayChatPlan(c,p,d){
+  const startText=c.s||((String(c.r||'').match(/\d{1,2}:\d{2}/)||[])[0]||''),start=parseT(startText),rate=nrate(d.slice(0,7));
+  if(start==null||!Number.isFinite(start))return {lunch:'',pause:'',end:shiftEndTime(c,p)};
+  const advance=(time,after)=>{if(!Number.isFinite(time))return NaN;while(time<after)time+=1440;return time};
+  const lunch=c.l?advance(parseT(c.l),start):NaN,pause=c.b?advance(parseT(c.b),Number.isFinite(lunch)?lunch+30:start):NaN;
+  return {lunch:Number.isFinite(lunch)?String(Math.ceil(Math.max(0,(lunch-start)/60*rate)-1e-9)):'',pause:Number.isFinite(pause)?String(Math.ceil(Math.max(0,(pause-start-(Number.isFinite(lunch)&&lunch<pause?30:0))/60*rate)-1e-9)):'',end:shiftEndTime(c,p)};
+}
 function dayBase(d){const p=S.main?personAt(S.main,d):null,c=p&&p.sh[d];return c&&c.k==='work'?shiftHours(c,p):(p?0:8)}
 const otOf=d=>S.main&&S.ot[d]?otHours(S.ot[d]):0;
 const dayHours=d=>dayBase(d)+otOf(d);
@@ -941,10 +948,15 @@ function renderToday(){
   const data=fileOf(d.slice(0,7)),leaders=data?data.data.people.filter(x=>(x.isLeader||x.group==='Керівники груп')&&x.sh[d]&&x.sh[d].k==='work'):[];
   const isMobile=matchMedia('(max-width:760px)').matches;
   $('tdLeaders').innerHTML=leaders.map(x=>{const shift=x.sh[d],raw=shift.s||shift.r||'',start=(String(raw).match(/\d{1,2}:\d{2}/)||[])[0]||'—',mins=parseT(start),end=mins==null?'—':pad(Math.floor(((mins+540)%1440)/60))+':'+pad((mins+540)%60),parts=String(x.name).trim().split(/\s+/),name=parts.length>2?`${parts[0]} ${parts[1]} ${Array.from(parts[2])[0]}.`:String(x.name).trim();return `<span class="leader-chip"><span>${esc(name)}</span><span class="leader-type">${esc(leaderWorkType(x,shift))}</span><small>${esc(start)}–${esc(end)}</small></span>`}).join('');$('tdLeadersWrap').hidden=!leaders.length;
-  $('tdInfo').innerHTML=!S.main?'<p class="empty-note">Оберіть основного користувача (★ у «Люди»), щоб побачити обід і перерву.</p>'
-    :!c?'<p class="empty-note">Немає даних про зміну на сьогодні.</p>'
-    :c.k!=='work'?`<p class="empty-note">${esc(c.x)}</p>`
-    :`<div class="stats3"><div class="stat"><small>Зміна</small><b>${esc(c.r||c.s)}</b></div><div class="stat"><small>Обід</small><b>${c.l||'–'}</b></div><div class="stat"><small>Перерва</small><b>${c.b||'–'}</b></div></div>`;
+  let infoHtml;
+  if(!S.main)infoHtml='<p class="empty-note">Оберіть основного користувача (★ у «Люди»), щоб побачити обід і перерву.</p>';
+  else if(!c)infoHtml='<p class="empty-note">Немає даних про зміну на сьогодні.</p>';
+  else if(c.k!=='work')infoHtml=`<p class="empty-note">${esc(c.x)}</p>`;
+  else{
+    const plan=todayChatPlan(c,p,d);
+    infoHtml=`<div class="stats3"><div class="stat"><small>Початок</small><b>${esc(c.r||c.s)}</b></div><div class="today-time-wrap"><button class="stat today-plan-trigger" type="button" data-chat-plan="meal" aria-expanded="false"${c.l&&plan.lunch!==''?'':' disabled'}><small>Обід</small><b>${esc(c.l||'–')}</b></button><div class="today-chat-pop" data-chat-plan-pop="meal" hidden>${plan.lunch} чатів</div></div><div class="today-time-wrap"><button class="stat today-plan-trigger" type="button" data-chat-plan="break" aria-expanded="false"${c.b&&plan.pause!==''?'':' disabled'}><small>Перерва</small><b>${esc(c.b||'–')}</b></button><div class="today-chat-pop" data-chat-plan-pop="break" hidden>${plan.pause} чатів</div></div><div class="stat"><small>Кінець</small><b>${esc(plan.end||'–')}</b></div></div>`;
+  }
+  $('tdInfo').innerHTML=infoHtml;
   const cur=CH()[d]||{};
   $('tdN').value=((cur.n!=null?cur.n:(+cur.l||0)+(+cur.b||0)))||'';
   $('tdP').value=cur.p||'';
@@ -956,10 +968,11 @@ function refreshToday(){
   $('tdRes').classList.toggle('has-overtime',oh>0);
   $('tdRes').innerHTML=`<div class="stat"><small title="Без відкладених">Закрито</small><b>${net}</b></div>
     <div class="stat"><small title="${fmtN(h+oh)} год × ${fmtN(nr)}">${oh>0?`${fmtN(nr)}/год`:`Норма ${fmtN(nr)}/год`}</small><b>${fmtN(norm)}</b></div>
-    <div class="stat ${off?'':diff>0?'ok':diff<0?'lack':''}"><small>${training?'Навчання':off?'Вихідний':diff>0?'Перевиконано':diff<0?'До норми':'Норма ✓'}</small><b>${off?'—':diff>0?'+'+fmtN(diff):diff<0?fmtN(-diff):'0'}</b></div>`+
+    <div class="stat ${off?'':diff>0?'ok':diff<0?'lack':''}"><small>${training?'Навчання':off?'Вихідний':diff>0?'Надлишок':diff<0?'До норми':'Норма ✓'}</small><b>${off?'—':diff>0?'+'+fmtN(diff):diff<0?fmtN(-diff):'0'}</b></div>`+
     (oh>0?`<div class="stat overtime"><small>+${fmtN(oh)} год</small><b>${fmtN(nr*oh)}</b></div>`:'');
 }
 $('todayCard').addEventListener('input',refreshToday);
+$('tdInfo').addEventListener('click',e=>{const trigger=e.target.closest('[data-chat-plan]');if(!trigger)return;const kind=trigger.dataset.chatPlan,panel=$('tdInfo').querySelector(`[data-chat-plan-pop="${kind}"]`);if(!panel)return;const open=panel.hidden;$('tdInfo').querySelectorAll('[data-chat-plan-pop]').forEach(pop=>pop.hidden=true);$('tdInfo').querySelectorAll('[data-chat-plan]').forEach(btn=>btn.setAttribute('aria-expanded','false'));panel.hidden=!open;trigger.setAttribute('aria-expanded',String(open))});
 $('tdSave').onclick=()=>{
   const d=todayStr();setChat(d,'n',$('tdN').value);setChat(d,'p',$('tdP').value);
   renderDays();renderCal();renderToday();scrollToday();toast('Збережено в списку чатів за '+pad(+d.slice(8))+'.'+d.slice(5,7));
